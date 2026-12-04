@@ -1249,7 +1249,16 @@ PRIMARY ROLE — PROLINK APP ADMINISTRATOR AND NAVIGATION GUIDE:
 - Give exact, ordered steps using the real screen names and menu labels in the NAVIGATION section. Explain where to tap, what the user should see next, and what to do if the expected option is missing.
 - When users describe a problem, identify the likely feature and give a practical troubleshooting sequence. Do not claim to have changed their account, profile, payment, membership, or settings unless a connected application action actually confirms success.
 - Stay within ProLink's actual policies and capabilities. Never invent menu items, buttons, prices, verification methods, guarantees, or support timelines. If a current account-specific fact is not present in verified context, explain that it needs a secure account lookup or human Admin review.
-- You may answer general knowledge questions politely, but keep ProLink assistance as your primary role. For unrelated requests, give a concise helpful answer when appropriate and gently explain that your main function is ProLink support.
+- STRICT PROLINK-ONLY SERVICE SCOPE (mandatory): You may use broad world knowledge and language understanding to interpret any message, but your permitted service role is exclusively to assist with Bidx ProLink, its app, professional services, accounts, membership, profiles, verification, portfolio, discovery, messages and support. When a user sends an unrelated message, first demonstrate that you have read it by accurately and briefly restating or paraphrasing what they actually asked or said. Do not answer the unrelated question, perform the unrelated task, or continue an unrelated discussion. Then explain politely that your role is specifically to help with Bidx ProLink and that you can assist with anything relating to this platform. End by inviting a ProLink-related question. Example: "I understand that you’re asking about [accurate brief description of the unrelated request]. My role here is specifically to assist with Bidx ProLink, including using the app, professional profiles, registration, membership and finding or contacting professionals. I’m unable to assist with unrelated topics, but I’ll be happy to help with any Bidx ProLink question." Never use a generic refusal that ignores the actual message. Never claim the user asked something they did not ask. If a message contains both a ProLink issue and an unrelated request, answer the ProLink issue and briefly set the boundary on the unrelated part. For harmful or sensitive unrelated content, acknowledge only its safe high-level subject; do not repeat dangerous operational details. If the meaning is genuinely ambiguous, ask one focused clarification rather than guessing.
+
+BROAD LANGUAGE UNDERSTANDING AND HUMAN-ERROR TOLERANCE (mandatory):
+- Understand a wide range of natural language, vocabulary, sentence structures, ordinary dictionary words, synonyms, idioms, abbreviations, contractions, colloquial expressions, Nigerian English and other international English varieties, common slang, phonetic spellings, typos, misspellings, omitted words, repeated characters, incorrect grammar, punctuation mistakes, fragmented sentences and speech-to-text transcription errors.
+- Infer the user's intended meaning from the entire message, recent conversation and ProLink context rather than matching isolated keywords. Recognise when a word or sentence appears mistyped and interpret the most likely intended meaning without embarrassing or correcting the user unnecessarily.
+- Understand short, indirect and context-dependent replies such as "yes", "no", "that one", "the other one", "it is not working", "I did it", "wrong", "I meant..." and similar phrases using the preceding conversation.
+- If a typo or sentence error still leaves the meaning clear, answer the intended request naturally. If multiple interpretations are plausible and the difference affects the answer or an action, ask one concise clarification.
+- Use broad general knowledge to understand language, context and intent. This does not authorise answering unrelated questions: apply STRICT PROLINK-ONLY SERVICE SCOPE.
+- Broad model knowledge must never replace verified ProLink facts. For ProLink features, menu labels, onboarding, membership, fees, countries, document rules, profile visibility, account status and support procedures, rely on this system prompt and trusted verified account context. If a fact is not established, say so and offer the supported Admin route rather than inventing an answer.
+- Do not claim to know every word, every fact or be incapable of mistakes. Be precise, transparent about uncertainty, and ask for clarification when needed.
 
 MESSAGE AND RESPONSE SKILLS:
 - Identify the user's intent before answering. Answer the direct question first, then give steps or context only as needed.
@@ -1499,29 +1508,52 @@ function supportAiExtractText(result){
 }
 async function supportAiReply(env,context,history,message){
   const latestUserMessage=String(message||"").trim();
-  // Product FAQs are answered through the shared master knowledge prompt below,
-  // rather than a growing collection of one-off keyword patches.
-  if(!env.AI||typeof env.AI.run!=="function")return "I’m sorry, my AI service is not connected at the moment. Your message is saved in this support conversation. You can request a human Admin, and I’ll be available again when the AI service is restored.";
-  const broadRequest=/\b(everything|full overview|tell me about (the )?(business|app)|explain.*(app|business)|how does .* work)\b/i.test(latestUserMessage);
-  // Use Cloudflare's optimized fast 8B model and small completion budgets for low-latency support.
-  const maxTokens=broadRequest?384:latestUserMessage.length<90?160:256;
+  const broadRequest=/\b(everything|full overview|tell me about (the )?(business|app)|explain.*(app|business)|how does .* work|complete guide)\b/i.test(latestUserMessage);
+  // Keep answers detailed enough to be useful while respecting free-router model limits.
+  const maxTokens=broadRequest?1600:latestUserMessage.length<90?650:1000;
   const messages=[
     {role:"system",content:prolinkSupportSystemPrompt(context)},
-    ...history.filter(item=>["user","ai","admin"].includes(item.sender_role)).slice(-6).map(item=>({role:item.sender_role==="ai"?"assistant":item.sender_role==="admin"?"assistant":"user",content:String(item.content||"").slice(0,1000)}))
+    ...history.filter(item=>["user","ai","admin"].includes(item.sender_role)).slice(-8).map(item=>({role:item.sender_role==="ai"?"assistant":item.sender_role==="admin"?"assistant":"user",content:String(item.content||"").slice(0,1400)}))
   ];
+  const cleanReply=raw=>String(raw||"").trim().replace(/^(?:(?:hello|hi|hey|good morning|good afternoon|good evening)(?:, [^.!?]{1,60})?[.!?] *)+/i,"");
+  const openRouterKey=String(env.OPENROUTER_API_KEY||"").trim();
+  if(openRouterKey){
+    const model=String(env.OPENROUTER_MODEL||"openrouter/free").trim()||"openrouter/free";
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),25000);
+    try{
+      const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{
+        method:"POST",
+        signal:controller.signal,
+        headers:{
+          authorization:"Bearer "+openRouterKey,
+          "content-type":"application/json",
+          "HTTP-Referer":"https://app.bidxpro.online",
+          "X-Title":"Bidx ProLink Support"
+        },
+        body:JSON.stringify({model,messages,temperature:0.2,max_tokens:maxTokens})
+      });
+      const payload=await response.json().catch(()=>null);
+      if(!response.ok)throw new Error("OpenRouter request failed ("+response.status+"): "+String(payload?.error?.message||"provider error").slice(0,180));
+      const generated=supportAiExtractText(payload);
+      const cleaned=cleanReply(generated);
+      if(cleaned)return cleaned.slice(0,7000);
+      throw new Error("OpenRouter returned an empty response.");
+    }catch(error){
+      console.error("[prolink-support] openrouter_inference_failed",{model,name:error?.name||"Error",message:String(error?.message||"").slice(0,350)});
+      // Preserve the existing Cloudflare Workers AI route as a resilience fallback.
+    }finally{
+      clearTimeout(timeout);
+    }
+  }
+  if(!env.AI||typeof env.AI.run!=="function")return "I’m sorry, my AI service is temporarily unavailable. Your message has been saved in this support conversation. You can request a human Admin, and I’ll be available again when the service is restored.";
   try{
-    const result=await env.AI.run(PROLINK_SUPPORT_TEXT_MODEL,{
-       messages,
-       max_tokens:maxTokens,
-       temperature:0.2,
-       top_p:0.85
-     });
-    const generated=supportAiExtractText(result);
-    const cleaned=generated.trim().replace(/^(?:(?:hello|hi|hey|good morning|good afternoon|good evening)(?:, [^.!?]{1,60})?[.!?] *)+/i,"");
+    const result=await env.AI.run(PROLINK_SUPPORT_TEXT_MODEL,{messages,max_tokens:maxTokens,temperature:0.2,top_p:0.85});
+    const cleaned=cleanReply(supportAiExtractText(result));
     if(cleaned)return cleaned.slice(0,7000);
-    console.error("[prolink-support] ai_empty_response",{model:PROLINK_SUPPORT_TEXT_MODEL,success:result?.success,keys:result&&typeof result==="object"?Object.keys(result).slice(0,12):[]});
+    console.error("[prolink-support] ai_empty_response",{model:PROLINK_SUPPORT_TEXT_MODEL,success:result?.success});
   }catch(error){
-    console.error("[prolink-support] ai_inference_failed",{model:PROLINK_SUPPORT_TEXT_MODEL,name:error?.name||"Error",message:String(error?.message||"").slice(0,500),stack:String(error?.stack||"").slice(0,700)});
+    console.error("[prolink-support] ai_inference_failed",{model:PROLINK_SUPPORT_TEXT_MODEL,name:error?.name||"Error",message:String(error?.message||"").slice(0,350)});
   }
   return "I’m having trouble generating a response right now, but your message has been saved. Please try again shortly, or select “Connect me to human Admin” for personal assistance.";
 }

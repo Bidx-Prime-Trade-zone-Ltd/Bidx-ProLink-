@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportUnreadUserCount } from "./index.js";
 
 test("greeting replies match the user's exact greeting and include their first name", () => {
@@ -163,4 +164,31 @@ test("Admin support unread notifications count distinct users, not messages", ()
   ];
   assert.equal(supportUnreadUserCount(unread, conversations), 2);
   assert.equal(supportUnreadUserCount([], conversations), 0);
+});
+
+test("ProLink support prefers the OpenRouter free model router when a Worker secret is configured", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("env.OPENROUTER_API_KEY"));
+  assert.ok(source.includes('env.OPENROUTER_MODEL||"openrouter/free"'));
+  assert.ok(source.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.ok(source.includes("HTTP-Referer"));
+  assert.ok(source.includes("X-Title"));
+  assert.ok(source.includes("env.AI.run(PROLINK_SUPPORT_TEXT_MODEL"));
+});
+
+test("ProLink AI understands imperfect language but remains restricted to ProLink support", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("BROAD LANGUAGE UNDERSTANDING AND HUMAN-ERROR TOLERANCE"));
+  assert.ok(source.includes("Nigerian English and other international English varieties"));
+  assert.ok(source.includes("misspellings"));
+  assert.ok(source.includes("STRICT PROLINK-ONLY SERVICE SCOPE"));
+  assert.ok(source.includes("accurately and briefly restating or paraphrasing what they actually asked or said"));
+  assert.ok(source.includes("Do not answer the unrelated question"));
+  assert.ok(source.includes("End by inviting a ProLink-related question"));
+});
+
+test("ProLink AI keeps a larger answer budget for comprehensive questions", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("broadRequest?1600"));
+  assert.ok(source.includes("latestUserMessage.length<90?650:1000"));
 });
