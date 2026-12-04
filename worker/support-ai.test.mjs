@@ -168,27 +168,27 @@ test("Admin support unread notifications count distinct users, not messages", ()
 
 test("ProLink support prefers the OpenRouter free model router when a Worker secret is configured", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
-  assert.match(source, /env\\.OPENROUTER_API_KEY/);
-  assert.match(source, /env\\.OPENROUTER_MODEL\\|\\|"openrouter\\/free"/);
-  assert.match(source, /https:\\/\\/openrouter\\.ai\\/api\\/v1\\/chat\\/completions/);
-  assert.match(source, /HTTP-Referer/);
-  assert.match(source, /X-Title/);
-  assert.match(source, /env\\.AI\\.run\\(PROLINK_SUPPORT_TEXT_MODEL/);
+  assert.ok(source.includes("env.OPENROUTER_API_KEY"));
+  assert.ok(source.includes('env.OPENROUTER_MODEL||"openrouter/free"'));
+  assert.ok(source.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.ok(source.includes("HTTP-Referer"));
+  assert.ok(source.includes("X-Title"));
+  assert.ok(source.includes("env.AI.run(PROLINK_SUPPORT_TEXT_MODEL"));
 });
 
 test("ProLink AI understands imperfect language but remains restricted to ProLink support", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
-  assert.match(source, /BROAD LANGUAGE UNDERSTANDING AND HUMAN-ERROR TOLERANCE/);
-  assert.match(source, /Nigerian English and other international English varieties/);
-  assert.match(source, /misspellings/);
-  assert.match(source, /STRICT PROLINK-ONLY SERVICE SCOPE/);
-  assert.match(source, /accurately and briefly restating or paraphrasing what they actually asked or said/);
-  assert.match(source, /Do not answer the unrelated question/);
-  assert.match(source, /end by inviting a ProLink-related question/);
+  assert.ok(source.includes("BROAD LANGUAGE UNDERSTANDING AND HUMAN-ERROR TOLERANCE"));
+  assert.ok(source.includes("Nigerian English and other international English varieties"));
+  assert.ok(source.includes("misspellings"));
+  assert.ok(source.includes("STRICT PROLINK-ONLY SERVICE SCOPE"));
+  assert.ok(source.includes("accurately and briefly restating or paraphrasing what they actually asked or said"));
+  assert.ok(source.includes("Do not answer the unrelated question"));
+  assert.ok(source.includes("End by inviting a ProLink-related question"));
 });
 
 test("ProLink AI keeps a larger answer budget for comprehensive questions", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
-  assert.match(source, /broadRequest\\?1600/);
-  assert.match(source, /latestUserMessage\\.length<90\\?650:1000/);
+  assert.ok(source.includes("broadRequest?1600"));
+  assert.ok(source.includes("latestUserMessage.length<90?650:1000"));
 });
