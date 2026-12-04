@@ -1513,8 +1513,7 @@ async function supportAiReply(env,context,history,message){
   const maxTokens=broadRequest?1600:latestUserMessage.length<90?650:1000;
   const messages=[
     {role:"system",content:prolinkSupportSystemPrompt(context)},
-    ...history.filter(item=>["user","ai","admin"].includes(item.sender_role)).slice(-8).map(item=>({role:item.sender_role==="ai"?"assistant":item.sender_role==="admin"?"assistant":"user",content:String(item.content||"").slice(0,1400)})),
-    {role:"user",content:latestUserMessage}
+    ...history.filter(item=>["user","ai","admin"].includes(item.sender_role)).slice(-8).map(item=>({role:item.sender_role==="ai"?"assistant":item.sender_role==="admin"?"assistant":"user",content:String(item.content||"").slice(0,1400)}))
   ];
   const cleanReply=raw=>String(raw||"").trim().replace(/^(?:(?:hello|hi|hey|good morning|good afternoon|good evening)(?:, [^.!?]{1,60})?[.!?] *)+/i,"");
   const openRouterKey=String(env.OPENROUTER_API_KEY||"").trim();
