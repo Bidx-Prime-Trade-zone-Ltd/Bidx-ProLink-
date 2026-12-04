@@ -1508,7 +1508,7 @@ function supportAiExtractText(result){
 }
 async function supportAiReply(env,context,history,message){
   const latestUserMessage=String(message||"").trim();
-  const broadRequest=/\\b(everything|full overview|tell me about (the )?(business|app)|explain.*(app|business)|how does .* work|complete guide)\\b/i.test(latestUserMessage);
+  const broadRequest=/\b(everything|full overview|tell me about (the )?(business|app)|explain.*(app|business)|how does .* work|complete guide)\b/i.test(latestUserMessage);
   // Keep answers detailed enough to be useful while respecting free-router model limits.
   const maxTokens=broadRequest?1600:latestUserMessage.length<90?650:1000;
   const messages=[
