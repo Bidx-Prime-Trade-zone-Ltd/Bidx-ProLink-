@@ -10,7 +10,7 @@ const fmt=value=>value?new Date(value).toLocaleString():'—';
 const label=value=>String(value||'').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
 
 export default function AdminPortal(){
- const [user,setUser]=useState(null),[ready,setReady]=useState(false),[tab,setTab]=useState('Overview');
+ const [user,setUser]=useState(null),[ready,setReady]=useState(false),[tab,setTab]=useState('Overview'),[admin,setAdmin]=useState(false),[adminRole,setAdminRole]=useState('');
  const [dashboard,setDashboard]=useState({counts:{},users:[],profiles:[],reviews:[],profileChangeRequests:[],workRequests:[],warnings:[]});
  const [query,setQuery]=useState(''),[selected,setSelected]=useState(null),[reason,setReason]=useState('');
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[documentUrl,setDocumentUrl]=useState('');
@@ -20,7 +20,7 @@ export default function AdminPortal(){
  const [selectedUser,setSelectedUser]=useState(null),[userMessage,setUserMessage]=useState(''),[sendingUserMessage,setSendingUserMessage]=useState(false),[userConversation,setUserConversation]=useState([]),[userConversationLoading,setUserConversationLoading]=useState(false),[userFilter,setUserFilter]=useState('all');
  const userChatEndRef=useRef(null);
  const userChatAtBottomRef=useRef(true);
- const admin=!!user&&String(user.email||'').toLowerCase()===ADMIN_EMAIL;
+
 
  // Keep Android/browser Back inside the restricted Admin workspace. The visible
  // Return to ProLink button remains the intentional way to leave this portal.
@@ -47,8 +47,20 @@ export default function AdminPortal(){
  };
  useEffect(()=>{
   if(!supabase){setReady(true);return;}
-  supabase.auth.getUser().then(({data})=>{setUser(data.user||null);setReady(true);});
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user||null));
+  const verifyAdmin=async(nextUser)=>{
+   setUser(nextUser||null);setAdmin(false);setAdminRole('');
+   if(!nextUser){setReady(true);return;}
+   try{
+    const {data:{session}}=await supabase.auth.getSession();
+    if(!session?.access_token){setReady(true);return;}
+    const response=await fetch('/api/admin/session',{headers:{authorization:'Bearer '+session.access_token}});
+    const payload=await response.json();
+    if(response.ok&&payload.isAdmin){setAdmin(true);setAdminRole(payload.role||'admin');}
+   }catch{}
+   setReady(true);
+  };
+  supabase.auth.getUser().then(({data})=>verifyAdmin(data.user||null));
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{verifyAdmin(session?.user||null);});
   return()=>subscription.unsubscribe();
  },[]);
  useEffect(()=>{if(admin)load();},[admin]);
@@ -90,7 +102,7 @@ export default function AdminPortal(){
  },[selected?.document_path]);
 
  useEffect(()=>{
-  if(tab!=='Admin Access'||!admin)return;
+  if(tab!=='Admin Access'||!admin||adminRole!=='super_admin')return;
   let active=true;
   (async()=>{
    try{
@@ -277,7 +289,7 @@ export default function AdminPortal(){
   {tab==='Support Inbox'&&<SupportInbox/>}
   {tab==='Email broadcasts'&&<BroadcastManager/>}
   {tab==='Admin Access'&&<section className="admin-panel">
-   <div className="admin-panel-heading"><div><h2><Shield size={19}/> Administrator access</h2><p>Only active Super Admins can grant or revoke access. Accounts must already exist in ProLink and have a confirmed email.</p></div></div>
+   {adminRole==='super_admin'?<><div className="admin-panel-heading"><div><h2><Shield size={19}/> Administrator access</h2><p>Only active Super Admins can grant or revoke access. Accounts must already exist in ProLink and have a confirmed email.</p></div></div>
    <form className="admin-access-form" onSubmit={event=>{event.preventDefault();manageAdminAccess('grant',adminEmail,adminRole);}}>
     <label>Existing ProLink account email<input type="email" value={adminEmail} onChange={event=>setAdminEmail(event.target.value)} placeholder="administrator@example.com" required/></label>
     <label>Access level<select value={adminRole} onChange={event=>setAdminRole(event.target.value)}><option value="admin">Administrator</option><option value="super_admin">Super Admin</option></select></label>
@@ -289,6 +301,7 @@ export default function AdminPortal(){
     {!adminRoster.length&&<tr><td colSpan="4">No administrator records were returned.</td></tr>}
    </tbody></table></div>
    <p className="admin-security-note"><LockKeyhole size={15}/> The original administrator remains protected. Revoking access never deletes a ProLink account.</p>
+  </>:<p className="admin-notice">Only a Super Admin can manage administrator access.</p>}
   </section>}
   {selectedUser&&<div className="admin-user-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedUser(null);}}>
    <section className="admin-user-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-user-dialog-title">
