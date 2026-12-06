@@ -475,7 +475,7 @@ async function adminAccessManagement(request,env){
     const body=await request.json();
     const action=String(body.action||"").trim();
     const email=String(body.email||"").trim().toLowerCase();
-    if(!/^\\S+@\\S+\\.\\S+$/.test(email))return json({error:"Enter a valid administrator email address."},400);
+    if(!/^\S+@\S+\.\S+$/.test(email))return json({error:"Enter a valid administrator email address."},400);
     if(email===PROLINK_ADMIN_EMAIL&&action!=="grant")return json({error:"The original Super Admin cannot be removed through this action."},409);
     const found=await supabaseRest(config,"/auth/v1/admin/users?per_page=1000&page=1");
     const target=(found?.users||[]).find(item=>String(item.email||"").toLowerCase()===email&&item.email_confirmed_at&&!item.deleted_at);
