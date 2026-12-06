@@ -16,7 +16,7 @@ export default function AdminPortal(){
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[documentUrl,setDocumentUrl]=useState('');
  const [documentLoading,setDocumentLoading]=useState(false);
  const [unreadSupportConversations,setUnreadSupportConversations]=useState(0);
- const [adminRoster,setAdminRoster]=useState([]),[adminEmail,setAdminEmail]=useState(''),[adminRole,setAdminRole]=useState('admin'),[adminAccessBusy,setAdminAccessBusy]=useState(false);
+ const [adminRoster,setAdminRoster]=useState([]),[adminEmail,setAdminEmail]=useState(''),[newAdminRole,setNewAdminRole]=useState('admin'),[adminAccessBusy,setAdminAccessBusy]=useState(false);
  const [selectedUser,setSelectedUser]=useState(null),[userMessage,setUserMessage]=useState(''),[sendingUserMessage,setSendingUserMessage]=useState(false),[userConversation,setUserConversation]=useState([]),[userConversationLoading,setUserConversationLoading]=useState(false),[userFilter,setUserFilter]=useState('all');
  const userChatEndRef=useRef(null);
  const userChatAtBottomRef=useRef(true);
@@ -290,9 +290,9 @@ export default function AdminPortal(){
   {tab==='Email broadcasts'&&<BroadcastManager/>}
   {tab==='Admin Access'&&<section className="admin-panel">
    {adminRole==='super_admin'?<><div className="admin-panel-heading"><div><h2><Shield size={19}/> Administrator access</h2><p>Only active Super Admins can grant or revoke access. Accounts must already exist in ProLink and have a confirmed email.</p></div></div>
-   <form className="admin-access-form" onSubmit={event=>{event.preventDefault();manageAdminAccess('grant',adminEmail,adminRole);}}>
+   <form className="admin-access-form" onSubmit={event=>{event.preventDefault();manageAdminAccess('grant',adminEmail,newAdminRole);}}>
     <label>Existing ProLink account email<input type="email" value={adminEmail} onChange={event=>setAdminEmail(event.target.value)} placeholder="administrator@example.com" required/></label>
-    <label>Access level<select value={adminRole} onChange={event=>setAdminRole(event.target.value)}><option value="admin">Administrator</option><option value="super_admin">Super Admin</option></select></label>
+    <label>Access level<select value={newAdminRole} onChange={event=>setNewAdminRole(event.target.value)}><option value="admin">Administrator</option><option value="super_admin">Super Admin</option></select></label>
     <button type="submit" disabled={adminAccessBusy||!adminEmail.trim()}>{adminAccessBusy?'Saving…':'Grant access'}</button>
    </form>
    <div className="admin-section-heading"><h2>Current administrators</h2><span>{adminRoster.length} accounts</span></div>
