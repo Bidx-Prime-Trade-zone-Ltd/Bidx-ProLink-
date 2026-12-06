@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, prolink-web-recovery-2026-12-05]
   pull_request:
-    branches: [main]
+    branches: [main, prolink-web-recovery-2026-12-05]
   workflow_dispatch:
 
 permissions:
