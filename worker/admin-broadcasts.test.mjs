@@ -26,7 +26,8 @@ test("broadcast recipient HTML safely escapes administrator-supplied content",()
 
 test("only the authorised ProLink administrator can create a broadcast",async()=>{
   await withFetch(async input=>{
-    if(String(input).endsWith("/auth/v1/user"))return jsonResponse({id:"other",email:"ordinary@example.test"});
+    if(String(input).endsWith("/auth/v1/user"))return jsonResponse({id:"other",email:"ordinary@example.test",email_confirmed_at:"2026-01-01"});
+    if(String(input).includes("/rest/v1/prolink_admins?"))return jsonResponse([]);
     throw new Error("No other service should be called.");
   },async()=>{
     const response=await adminBroadcasts(adminRequest({action:"create",subject:"Notice",message:"Hello"}),env);
@@ -47,7 +48,8 @@ test("broadcast creation snapshots only unique, confirmed, valid, non-deleted us
   let saved=null;
   await withFetch(async(input,options={})=>{
     const url=String(input);
-    if(url.endsWith("/auth/v1/user"))return jsonResponse(adminUser);
+    if(url.endsWith("/auth/v1/user"))return jsonResponse({...adminUser,email_confirmed_at:"2026-01-01"});
+    if(url.includes("/rest/v1/prolink_admins?"))return jsonResponse([{role:"super_admin",is_active:true,email:adminUser.email}]);
     if(url.includes("/auth/v1/admin/users?page=1"))return jsonResponse({users});
     if(url.includes("/rest/v1/prolink_admin_broadcasts")&&options.method==="POST"){
       saved=JSON.parse(options.body);return jsonResponse([{id:campaignId,created_at:"2026-11-23T00:00:00Z"}],201);
@@ -69,7 +71,8 @@ test("broadcast sends no more than 100 individual emails per batch and advances 
   let batch=null,patch=null,idempotencyKey="";
   await withFetch(async(input,options={})=>{
     const url=String(input);
-    if(url.endsWith("/auth/v1/user"))return jsonResponse(adminUser);
+    if(url.endsWith("/auth/v1/user"))return jsonResponse({...adminUser,email_confirmed_at:"2026-01-01"});
+    if(url.includes("/rest/v1/prolink_admins?"))return jsonResponse([{role:"super_admin",is_active:true,email:adminUser.email}]);
     if(url.includes("/rest/v1/prolink_admin_broadcasts?select=id,subject,body")){
       return jsonResponse([{id:campaignId,subject:"Update",body:"Hello",recipient_emails:recipients,recipient_count:101,sent_count:0,next_index:0,status:"queued"}]);
     }
