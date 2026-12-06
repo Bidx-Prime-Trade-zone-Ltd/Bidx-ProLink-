@@ -484,8 +484,14 @@ async function adminAccessManagement(request,env){
     if(action==="grant"){
       const role=body.role==="super_admin"?"super_admin":"admin";
       await supabaseRest(config,"/rest/v1/prolink_admins?on_conflict=user_id",{method:"POST",headers:{prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({user_id:target.id,email:target.email,role,is_active:true,granted_by:user.id,updated_at:new Date().toISOString()})});
-      await supabaseRest(config,"/rest/v1/prolink_admin_audit",{method:"POST",headers:{prefer:"return=minimal"},body:JSON.stringify({admin_user_id:user.id,action:"grant_admin_access",target_user_id:target.id,details:{email:target.email,role}})});
-      return json({success:true,message:role==="super_admin"?"Super Admin access granted.":"Administrator access granted."});
+      const confirmed=await supabaseRest(config,"/rest/v1/prolink_admins?select=user_id,email,role,is_active&user_id=eq."+encodeURIComponent(target.id)+"&limit=1");
+      const saved=confirmed?.[0];
+      if(!saved||saved.is_active!==true||saved.role!==role||String(saved.email||"").toLowerCase()!==email)
+        throw new Error("Supabase did not confirm the administrator access record. Please refresh and try again.");
+      let auditLogged=true;
+      try{await supabaseRest(config,"/rest/v1/prolink_admin_audit",{method:"POST",headers:{prefer:"return=minimal"},body:JSON.stringify({admin_user_id:user.id,action:"grant_admin_access",target_user_id:target.id,details:{email:target.email,role}})});}
+      catch(auditError){auditLogged=false;console.error("[prolink-admin-access] audit_write_failed",{message:String(auditError?.message||"").slice(0,120)});}
+      return json({success:true,auditLogged,message:(role==="super_admin"?"Super Admin access granted and verified in Supabase.":"Administrator access granted and verified in Supabase.")+(auditLogged?"":" Access is active, but the audit entry could not be saved.")});
     }
     if(action==="revoke"){
       const existing=await supabaseRest(config,"/rest/v1/prolink_admins?select=user_id,role&user_id=eq."+encodeURIComponent(target.id)+"&limit=1");
