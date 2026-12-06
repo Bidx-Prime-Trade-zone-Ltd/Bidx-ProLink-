@@ -446,8 +446,58 @@ async function requireProlinkAdmin(request, env) {
   const verify=await fetch(config.url+"/auth/v1/user",{headers:{apikey:config.anonKey,authorization}});
   if(!verify.ok) return {error:json({error:"Your session is invalid or expired."},401)};
   const user=await verify.json();
-  if(String(user.email||"").toLowerCase()!==PROLINK_ADMIN_EMAIL) return {error:json({error:"You are not authorised to access ProLink Internal Admin."},403)};
-  return {config,user};
+  const membership=await fetch(config.url+"/rest/v1/prolink_admins?select=role,is_active,email&user_id=eq."+encodeURIComponent(user.id)+"&limit=1",{
+    headers:{apikey:config.serviceKey,authorization:"Bearer "+config.serviceKey}
+  });
+  if(!membership.ok) return {error:json({error:"Administrator permissions could not be verified."},503)};
+  const rows=await membership.json();
+  const admin=rows?.[0];
+  if(!admin||admin.is_active!==true||String(admin.email||"").toLowerCase()!==String(user.email||"").toLowerCase()||!user.email_confirmed_at)
+    return {error:json({error:"You are not authorised to access ProLink Internal Admin."},403)};
+  return {config,user,role:admin.role||"admin"};
+}
+
+async function adminAccessManagement(request,env){
+  const auth=await requireProlinkAdmin(request,env);if(auth.error)return auth.error;
+  if(auth.role!=="super_admin")return json({error:"Only a Super Admin can manage administrator access."},403);
+  const {config,user}=auth;
+  try{
+    if(request.method==="GET"){
+      const admins=await supabaseRest(config,"/rest/v1/prolink_admins?select=user_id,email,role,is_active,created_at,updated_at&order=created_at.asc");
+      return json({admins:admins||[]});
+    }
+    if(request.method!=="POST")return json({error:"Method not allowed."},405);
+    const body=await request.json();
+    const action=String(body.action||"").trim();
+    const email=String(body.email||"").trim().toLowerCase();
+    if(!/^\\S+@\\S+\\.\\S+$/.test(email))return json({error:"Enter a valid administrator email address."},400);
+    if(email===PROLINK_ADMIN_EMAIL&&action!=="grant")return json({error:"The original Super Admin cannot be removed through this action."},409);
+    const found=await supabaseRest(config,"/auth/v1/admin/users?per_page=1000&page=1");
+    const target=(found?.users||[]).find(item=>String(item.email||"").toLowerCase()===email&&item.email_confirmed_at&&!item.deleted_at);
+    if(!target)return json({error:"This email must belong to an existing ProLink account with a confirmed email address before administrator access can be granted."},404);
+    if(target.id===user.id&&action!=="grant")return json({error:"You cannot revoke or change your own Super Admin access."},409);
+    if(action==="grant"){
+      const role=body.role==="super_admin"?"super_admin":"admin";
+      await supabaseRest(config,"/rest/v1/prolink_admins?on_conflict=user_id",{method:"POST",headers:{prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({user_id:target.id,email:target.email,role,is_active:true,granted_by:user.id,updated_at:new Date().toISOString()})});
+      await supabaseRest(config,"/rest/v1/prolink_admin_audit",{method:"POST",headers:{prefer:"return=minimal"},body:JSON.stringify({admin_user_id:user.id,action:"grant_admin_access",target_user_id:target.id,details:{email:target.email,role}})});
+      return json({success:true,message:role==="super_admin"?"Super Admin access granted.":"Administrator access granted."});
+    }
+    if(action==="revoke"){
+      const existing=await supabaseRest(config,"/rest/v1/prolink_admins?select=user_id,role&user_id=eq."+encodeURIComponent(target.id)+"&limit=1");
+      if(!existing?.length)return json({error:"This account is not an administrator."},404);
+      if(existing[0].role==="super_admin"){
+        const supers=await supabaseRest(config,"/rest/v1/prolink_admins?select=user_id&role=eq.super_admin&is_active=eq.true");
+        if((supers||[]).length<=1)return json({error:"At least one active Super Admin must remain."},409);
+      }
+      await supabaseRest(config,"/rest/v1/prolink_admins?user_id=eq."+encodeURIComponent(target.id),{method:"PATCH",headers:{prefer:"return=minimal"},body:JSON.stringify({is_active:false,updated_at:new Date().toISOString()})});
+      await supabaseRest(config,"/rest/v1/prolink_admin_audit",{method:"POST",headers:{prefer:"return=minimal"},body:JSON.stringify({admin_user_id:user.id,action:"revoke_admin_access",target_user_id:target.id,details:{email:target.email}})});
+      return json({success:true,message:"Administrator access revoked. The ProLink user account remains active."});
+    }
+    return json({error:"Choose grant or revoke."},400);
+  }catch(error){
+    console.error("[prolink-admin-access] operation_failed",{name:error?.name||"Error",message:String(error?.message||"").slice(0,160)});
+    return json({error:error?.message||"Administrator access could not be updated."},502);
+  }
 }
 
 async function supabaseRest(config,path,options={}) {
@@ -1904,6 +1954,7 @@ export default {
     if (url.pathname === "/api/notifications/unread" && request.method === "GET") return unreadNotificationCount(request, env);
     if (url.pathname === "/api/admin/profile-change" && request.method === "POST") return adminProfileChange(request, env);
     if (url.pathname === "/api/admin/dashboard" && request.method === "GET") return adminDashboard(request, env);
+    if (url.pathname === "/api/admin/access" && ["GET","POST"].includes(request.method)) return adminAccessManagement(request, env);
     if (url.pathname === "/api/admin/users/message" && (request.method === "GET" || request.method === "POST")) return adminUserMessage(request, env);
     if (url.pathname === "/api/admin/broadcasts" && (request.method === "GET" || request.method === "POST")) return adminBroadcasts(request, env);
     if (url.pathname === "/api/support/messages" && request.method === "GET") return supportMessages(request, env);
