@@ -16,7 +16,7 @@ export default function AdminPortal(){
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[documentUrl,setDocumentUrl]=useState('');
  const [documentLoading,setDocumentLoading]=useState(false);
  const [unreadSupportConversations,setUnreadSupportConversations]=useState(0);
- const [adminRoster,setAdminRoster]=useState([]),[adminEmail,setAdminEmail]=useState(''),[newAdminRole,setNewAdminRole]=useState('admin'),[adminAccessBusy,setAdminAccessBusy]=useState(false);
+ const [adminRoster,setAdminRoster]=useState([]),[adminEmail,setAdminEmail]=useState(''),[newAdminRole,setNewAdminRole]=useState('admin'),[adminAccessBusy,setAdminAccessBusy]=useState(false),[adminAccessFeedback,setAdminAccessFeedback]=useState(null);
  const [selectedUser,setSelectedUser]=useState(null),[userMessage,setUserMessage]=useState(''),[sendingUserMessage,setSendingUserMessage]=useState(false),[userConversation,setUserConversation]=useState([]),[userConversationLoading,setUserConversationLoading]=useState(false),[userFilter,setUserFilter]=useState('all');
  const userChatEndRef=useRef(null);
  const userChatAtBottomRef=useRef(true);
@@ -115,18 +115,29 @@ export default function AdminPortal(){
   })();
   return()=>{active=false;};
  },[tab,admin]);
+ const refreshAdminRoster=async session=>{
+  const activeSession=session||((await supabase.auth.getSession()).data.session);
+  if(!activeSession?.access_token)throw new Error('Your Admin session has expired. Sign in again.');
+  const response=await fetch('/api/admin/access',{headers:{authorization:'Bearer '+activeSession.access_token}});
+  const payload=await response.json();
+  if(!response.ok)throw new Error(payload.error||'Administrator list could not be refreshed.');
+  setAdminRoster(payload.admins||[]);
+  return payload.admins||[];
+ };
  const manageAdminAccess=async(action,email,role='admin')=>{
-  setAdminAccessBusy(true);setNotice('');
+  setAdminAccessBusy(true);setNotice('');setAdminAccessFeedback(null);
   try{
    const {data:{session}}=await supabase.auth.getSession();
    const response=await fetch('/api/admin/access',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify({action,email,role})});
    const payload=await response.json();
    if(!response.ok)throw new Error(payload.error||'Administrator access could not be updated.');
-   setNotice(payload.message||'Administrator access updated.');
+   const roster=await refreshAdminRoster(session);
+   const confirmed=roster.find(item=>String(item.email||'').toLowerCase()===email.trim().toLowerCase());
+   if(action==='grant'&&(!confirmed||confirmed.is_active!==true||confirmed.role!==role))throw new Error('The server accepted the request, but Supabase did not confirm the administrator record. Refresh the list and check the email account.');
+   if(action==='revoke'&&confirmed?.is_active===true)throw new Error('Supabase still reports this administrator as active. The revocation was not confirmed.');
+   setAdminAccessFeedback({type:'success',message:payload.message||'Administrator access updated and confirmed in Supabase.',email,role,action});
    setAdminEmail('');
-   const refreshed=await fetch('/api/admin/access',{headers:{authorization:'Bearer '+session.access_token}});
-   const latest=await refreshed.json();if(refreshed.ok)setAdminRoster(latest.admins||[]);
-  }catch(error){setNotice(error.message||'Administrator access could not be updated.');}
+  }catch(error){setAdminAccessFeedback({type:'error',message:error.message||'Administrator access could not be confirmed.'});}
   finally{setAdminAccessBusy(false);}
  };
 
@@ -295,7 +306,8 @@ export default function AdminPortal(){
     <label>Access level<select value={newAdminRole} onChange={event=>setNewAdminRole(event.target.value)}><option value="admin">Administrator</option><option value="super_admin">Super Admin</option></select></label>
     <button type="submit" disabled={adminAccessBusy||!adminEmail.trim()}>{adminAccessBusy?'Saving…':'Grant access'}</button>
    </form>
-   <div className="admin-section-heading"><h2>Current administrators</h2><span>{adminRoster.length} accounts</span></div>
+   <div className="admin-section-heading"><h2>Current administrators</h2><span>{adminRoster.length} accounts</span><button type="button" disabled={adminAccessBusy} onClick={()=>refreshAdminRoster().catch(error=>setAdminAccessFeedback({type:'error',message:error.message}))}><RefreshCw size={14}/> Refresh list</button></div>
+   {adminAccessFeedback&&<div className={'admin-access-feedback '+(adminAccessFeedback.type==='success'?'is-success':'is-error')} role="status" aria-live="polite"><b>{adminAccessFeedback.type==='success'?'Success — Supabase confirmed the change':'Not confirmed'}</b><span>{adminAccessFeedback.message}</span>{adminAccessFeedback.email&&<small>{adminAccessFeedback.email}{adminAccessFeedback.role?' · '+(adminAccessFeedback.role==='super_admin'?'Super Admin':'Administrator'):''}</small>}</div>}
    <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody>
     {adminRoster.map(item=><tr key={item.user_id}><td>{item.email}</td><td><span className="admin-status approved">{item.role==='super_admin'?'Super Admin':'Administrator'}</span></td><td>{item.is_active?'Active':'Revoked'}</td><td>{item.is_active&&item.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()&&<button type="button" disabled={adminAccessBusy} onClick={()=>{if(window.confirm('Revoke administrator access for '+item.email+'? Their ProLink account will not be deleted.'))manageAdminAccess('revoke',item.email);}}>Revoke access</button>}</td></tr>)}
     {!adminRoster.length&&<tr><td colSpan="4">No administrator records were returned.</td></tr>}
