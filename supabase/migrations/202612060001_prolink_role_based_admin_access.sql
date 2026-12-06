@@ -51,12 +51,15 @@ grant execute on function public.prolink_is_super_admin() to authenticated;
 revoke all on public.prolink_admins from anon, authenticated;
 drop policy if exists "single admin reads audit" on public.prolink_admin_audit;
 drop policy if exists "single admin records audit" on public.prolink_admin_audit;
+drop policy if exists "active admins read audit" on public.prolink_admin_audit;
+drop policy if exists "active admins record audit" on public.prolink_admin_audit;
 create policy "active admins read audit" on public.prolink_admin_audit
   for select to authenticated using (public.prolink_is_admin());
 create policy "active admins record audit" on public.prolink_admin_audit
   for insert to authenticated with check (public.prolink_is_admin() and admin_user_id=auth.uid());
 
 drop policy if exists "single admin reads review records" on public.prolink_review_records;
+drop policy if exists "active admins read review records" on public.prolink_review_records;
 create policy "active admins read review records" on public.prolink_review_records
   for select to authenticated using (public.prolink_is_admin());
 
