@@ -63,7 +63,8 @@ test("admin dashboard returns real counts from the ProLink account and review ta
 test("one unavailable dashboard table does not blank every metric",async()=>{
   await withFetch(async input=>{
     const url=String(input);
-    if(url.endsWith("/auth/v1/user"))return jsonResponse({id:"admin-id",email:"ojepaamedu@gmail.com"});
+    if(url.endsWith("/auth/v1/user"))return jsonResponse({id:"admin-id",email:"ojepaamedu@gmail.com",email_confirmed_at:new Date().toISOString()});
+    if(url.includes("/rest/v1/prolink_admins?"))return jsonResponse([{role:"super_admin",is_active:true,email:"ojepaamedu@gmail.com"}]);
     if(url.includes("/rest/v1/prolink_professional_profiles"))return jsonResponse(profileRows);
     if(url.includes("/rest/v1/prolink_review_records"))return jsonResponse(reviewRows);
     if(url.includes("/rest/v1/prolink_profile_change_requests"))return jsonResponse({message:"relation does not exist"},404);
@@ -85,7 +86,8 @@ test("one unavailable dashboard table does not blank every metric",async()=>{
 test("an unavailable user directory marks only user counts unavailable",async()=>{
   await withFetch(async input=>{
     const url=String(input);
-    if(url.endsWith("/auth/v1/user"))return jsonResponse({id:"admin-id",email:"ojepaamedu@gmail.com"});
+    if(url.endsWith("/auth/v1/user"))return jsonResponse({id:"admin-id",email:"ojepaamedu@gmail.com",email_confirmed_at:new Date().toISOString()});
+    if(url.includes("/rest/v1/prolink_admins?"))return jsonResponse([{role:"super_admin",is_active:true,email:"ojepaamedu@gmail.com"}]);
     if(url.includes("/rest/v1/prolink_professional_profiles"))return jsonResponse(profileRows);
     if(url.includes("/rest/v1/prolink_review_records"))return jsonResponse(reviewRows);
     if(url.includes("/rest/v1/prolink_profile_change_requests"))return jsonResponse([]);
