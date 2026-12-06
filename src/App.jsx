@@ -92,11 +92,26 @@ function PasswordInput({ value, onChange, visible, onToggle, autoComplete, place
 function App() {
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [hasAdminPortalAccess,setHasAdminPortalAccess] = useState(false);
   const [accountCountry,setAccountCountry] = useState(null);
   const [accountCountryLoading,setAccountCountryLoading] = useState(false);
   useEffect(()=>{
     if(accountCountry?.preferred_language)document.documentElement.lang=accountCountry.preferred_language;
   },[accountCountry?.preferred_language]);
+  useEffect(()=>{
+    let active=true;
+    setHasAdminPortalAccess(false);
+    const verifyAdminAccess=async()=>{
+      if(!session?.access_token)return;
+      try{
+        const response=await fetch('/api/admin/session',{headers:{authorization:'Bearer '+session.access_token},cache:'no-store'});
+        const payload=await response.json().catch(()=>({}));
+        if(active&&response.ok&&payload.isAdmin===true)setHasAdminPortalAccess(true);
+      }catch{}
+    };
+    verifyAdminAccess();
+    return()=>{active=false;};
+  },[session?.access_token]);
   const [countryGateChoice,setCountryGateChoice] = useState('');
   const [countryGateError,setCountryGateError] = useState('');
   const [profile, setProfile] = useState({full_name:'',date_of_birth:'',phone:'',whatsapp:'',state:'',lga:'',address:'',profession:'',bio:''});
@@ -769,7 +784,7 @@ function App() {
 <div className="drawer-section"><strong className="drawer-section-heading">MY ACTIVITIES</strong><button onClick={()=>navigateTab('Saved Professionals')}><Heart size={19}/><span>Saved Professionals</span><ChevronRight size={17}/></button></div>
 <div className="drawer-section"><strong className="drawer-section-heading">ACCOUNT &amp; SECURITY</strong><button onClick={()=>navigateTab('Password & security')}><Lock size={19}/><span>Password &amp; Security</span><ChevronRight size={17}/></button><button onClick={()=>navigateTab('Privacy settings')}><ShieldCheck size={19}/><span>Privacy Settings</span><ChevronRight size={17}/></button><button onClick={()=>navigateTab('Delete account')}><X size={19}/><span>Delete My Account</span><ChevronRight size={17}/></button></div>
 <div className="drawer-section"><strong className="drawer-section-heading">HELP &amp; POLICIES</strong><button onClick={()=>navigateTab('Help and support')}><MessageCircle size={19}/><span>Help Centre</span><ChevronRight size={17}/></button><button onClick={()=>navigateTab('Contact')}><Mail size={19}/><span>Contact &amp; Support</span><ChevronRight size={17}/></button><button onClick={()=>navigateTab('Terms and Conditions')}><FileText size={19}/><span>Terms &amp; Conditions</span><ChevronRight size={17}/></button><button onClick={()=>navigateTab('ProLink Policy')}><ShieldCheck size={19}/><span>ProLink Platform Policy</span><ChevronRight size={17}/></button><button onClick={()=>navigateTab('Privacy Policy')}><Lock size={19}/><span>Privacy Policy</span><ChevronRight size={17}/></button></div>
-{String(session?.user?.email||'').toLowerCase()==='ojepaamedu@gmail.com'&&<div className="drawer-section admin-drawer-section"><strong className="drawer-section-heading">ADMINISTRATION</strong><button className="admin-menu-entry" onClick={()=>{pushView({tab,menu:false,overlay:null,selected:null});setMenuOpen(false);window.location.href='/admin';}}><Settings size={19}/><span>ProLink Admin</span><em>Restricted</em><ChevronRight size={17}/></button></div>}</aside></div>}
+{hasAdminPortalAccess&&<div className="drawer-section admin-drawer-section"><strong className="drawer-section-heading">ADMINISTRATION</strong><button className="admin-menu-entry" onClick={()=>{pushView({tab,menu:false,overlay:null,selected:null});setMenuOpen(false);window.location.href='/admin';}}><Settings size={19}/><span>ProLink Admin</span><em>Restricted</em><ChevronRight size={17}/></button></div>}</aside></div>}
 
     {selected ? <main className="content-wrap detail-wrap">
       <button className="back-link" onClick={back}><ArrowLeft size={17}/> Back</button>
