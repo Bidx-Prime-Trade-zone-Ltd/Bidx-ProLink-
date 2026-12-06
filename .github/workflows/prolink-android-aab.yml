@@ -2,7 +2,7 @@ name: Pedes ProLink Android AAB
 
 on:
   push:
-    branches: [main]
+    branches: [main, prolink-web-recovery-2026-12-05]
     paths:
       - 'android/**'
       - '.github/workflows/prolink-android-aab.yml'
