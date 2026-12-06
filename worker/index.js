@@ -457,6 +457,11 @@ async function requireProlinkAdmin(request, env) {
   return {config,user,role:admin.role||"admin"};
 }
 
+async function adminSession(request,env){
+  const auth=await requireProlinkAdmin(request,env);if(auth.error)return auth.error;
+  return json({isAdmin:true,role:auth.role,email:auth.user.email});
+}
+
 async function adminAccessManagement(request,env){
   const auth=await requireProlinkAdmin(request,env);if(auth.error)return auth.error;
   if(auth.role!=="super_admin")return json({error:"Only a Super Admin can manage administrator access."},403);
@@ -1954,6 +1959,7 @@ export default {
     if (url.pathname === "/api/notifications/unread" && request.method === "GET") return unreadNotificationCount(request, env);
     if (url.pathname === "/api/admin/profile-change" && request.method === "POST") return adminProfileChange(request, env);
     if (url.pathname === "/api/admin/dashboard" && request.method === "GET") return adminDashboard(request, env);
+    if (url.pathname === "/api/admin/session" && request.method === "GET") return adminSession(request, env);
     if (url.pathname === "/api/admin/access" && ["GET","POST"].includes(request.method)) return adminAccessManagement(request, env);
     if (url.pathname === "/api/admin/users/message" && (request.method === "GET" || request.method === "POST")) return adminUserMessage(request, env);
     if (url.pathname === "/api/admin/broadcasts" && (request.method === "GET" || request.method === "POST")) return adminBroadcasts(request, env);
