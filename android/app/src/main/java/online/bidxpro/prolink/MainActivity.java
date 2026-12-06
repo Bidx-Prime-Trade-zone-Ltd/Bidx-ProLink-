@@ -181,6 +181,11 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new NativeUiBridge(), "BidxNativeUI");
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
+        // Treat target="_blank" and window.open() navigation as navigation
+        // in this same WebView. This keeps checkout, password and other HTTPS
+        // journeys inside the Google Play app instead of creating browser tabs.
+        settings.setSupportMultipleWindows(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(false);
