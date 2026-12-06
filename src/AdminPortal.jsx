@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {supabase} from './lib/supabase.js';
-import {ShieldCheck,Users,Clock3,CheckCircle2,FileCheck,Search,ArrowLeft,RefreshCw,Check,X,Eye,Globe2,UserRound,CalendarDays,LockKeyhole,BriefcaseBusiness,ClipboardCheck,History,MessageCircle,Mail,LayoutDashboard,ChevronRight,Send} from 'lucide-react';
+import {ShieldCheck,Users,Clock3,CheckCircle2,FileCheck,Search,ArrowLeft,RefreshCw,Check,X,Eye,Globe2,UserRound,CalendarDays,LockKeyhole,BriefcaseBusiness,ClipboardCheck,History,MessageCircle,Mail,LayoutDashboard,ChevronRight,Send,UserCog,Shield} from 'lucide-react';
 import SupportInbox from './SupportInbox.jsx';
 import BroadcastManager from './BroadcastManager.jsx';
 
 const ADMIN_EMAIL='ojepaamedu@gmail.com';
-const tabs=['Overview','Users','Professional profiles','Work Requests','Document review','Profile Change Requests','Review history','Support Inbox','Email broadcasts'];
+const tabs=['Overview','Users','Professional profiles','Work Requests','Document review','Profile Change Requests','Review history','Support Inbox','Email broadcasts','Admin Access'];
 const fmt=value=>value?new Date(value).toLocaleString():'—';
 const label=value=>String(value||'').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
 
@@ -16,6 +16,7 @@ export default function AdminPortal(){
  const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[documentUrl,setDocumentUrl]=useState('');
  const [documentLoading,setDocumentLoading]=useState(false);
  const [unreadSupportConversations,setUnreadSupportConversations]=useState(0);
+ const [adminRoster,setAdminRoster]=useState([]),[adminEmail,setAdminEmail]=useState(''),[adminRole,setAdminRole]=useState('admin'),[adminAccessBusy,setAdminAccessBusy]=useState(false);
  const [selectedUser,setSelectedUser]=useState(null),[userMessage,setUserMessage]=useState(''),[sendingUserMessage,setSendingUserMessage]=useState(false),[userConversation,setUserConversation]=useState([]),[userConversationLoading,setUserConversationLoading]=useState(false),[userFilter,setUserFilter]=useState('all');
  const userChatEndRef=useRef(null);
  const userChatAtBottomRef=useRef(true);
@@ -87,6 +88,35 @@ export default function AdminPortal(){
   })();
   return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
  },[selected?.document_path]);
+
+ useEffect(()=>{
+  if(tab!=='Admin Access'||!admin)return;
+  let active=true;
+  (async()=>{
+   try{
+    const {data:{session}}=await supabase.auth.getSession();
+    const response=await fetch('/api/admin/access',{headers:{authorization:'Bearer '+session.access_token}});
+    const payload=await response.json();
+    if(!response.ok)throw new Error(payload.error||'Administrator list could not be loaded.');
+    if(active)setAdminRoster(payload.admins||[]);
+   }catch(error){if(active)setNotice(error.message||'Administrator list could not be loaded.');}
+  })();
+  return()=>{active=false;};
+ },[tab,admin]);
+ const manageAdminAccess=async(action,email,role='admin')=>{
+  setAdminAccessBusy(true);setNotice('');
+  try{
+   const {data:{session}}=await supabase.auth.getSession();
+   const response=await fetch('/api/admin/access',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify({action,email,role})});
+   const payload=await response.json();
+   if(!response.ok)throw new Error(payload.error||'Administrator access could not be updated.');
+   setNotice(payload.message||'Administrator access updated.');
+   setAdminEmail('');
+   const refreshed=await fetch('/api/admin/access',{headers:{authorization:'Bearer '+session.access_token}});
+   const latest=await refreshed.json();if(refreshed.ok)setAdminRoster(latest.admins||[]);
+  }catch(error){setNotice(error.message||'Administrator access could not be updated.');}
+  finally{setAdminAccessBusy(false);}
+ };
 
  const counts=dashboard.counts||{};
  const users=useMemo(()=>dashboard.users.filter(u=>{const matches=(u.email+' '+u.id+' '+(u.profile?.full_name||'')+' '+(u.profile?.professional_name||'')).toLowerCase().includes(query.toLowerCase());const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos'}).format(new Date());const isToday=u.created_at&&new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos'}).format(new Date(u.created_at))===today;return matches&&(userFilter!=='today'||isToday);}),[dashboard.users,query,userFilter]);
@@ -201,6 +231,9 @@ export default function AdminPortal(){
   {title:'Communication',items:[
    {tab:'Support Inbox',title:'Support inbox',description:'Attend to AI and customer support conversations',Icon:MessageCircle},
    {tab:'Email broadcasts',title:'Email broadcasts',description:'Prepare and manage ProLink announcements',Icon:Mail}
+  ]},
+  {title:'Security & administration',items:[
+   {tab:'Admin Access',title:'Admin access',description:'Manage administrator roles and Super Admin permissions',Icon:UserCog}
   ]}
  ];
  return <div className="admin-shell">
@@ -243,6 +276,20 @@ export default function AdminPortal(){
   </section>}
   {tab==='Support Inbox'&&<SupportInbox/>}
   {tab==='Email broadcasts'&&<BroadcastManager/>}
+  {tab==='Admin Access'&&<section className="admin-panel">
+   <div className="admin-panel-heading"><div><h2><Shield size={19}/> Administrator access</h2><p>Only active Super Admins can grant or revoke access. Accounts must already exist in ProLink and have a confirmed email.</p></div></div>
+   <form className="admin-access-form" onSubmit={event=>{event.preventDefault();manageAdminAccess('grant',adminEmail,adminRole);}}>
+    <label>Existing ProLink account email<input type="email" value={adminEmail} onChange={event=>setAdminEmail(event.target.value)} placeholder="administrator@example.com" required/></label>
+    <label>Access level<select value={adminRole} onChange={event=>setAdminRole(event.target.value)}><option value="admin">Administrator</option><option value="super_admin">Super Admin</option></select></label>
+    <button type="submit" disabled={adminAccessBusy||!adminEmail.trim()}>{adminAccessBusy?'Saving…':'Grant access'}</button>
+   </form>
+   <div className="admin-section-heading"><h2>Current administrators</h2><span>{adminRoster.length} accounts</span></div>
+   <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody>
+    {adminRoster.map(item=><tr key={item.user_id}><td>{item.email}</td><td><span className="admin-status approved">{item.role==='super_admin'?'Super Admin':'Administrator'}</span></td><td>{item.is_active?'Active':'Revoked'}</td><td>{item.is_active&&item.email.toLowerCase()!==ADMIN_EMAIL.toLowerCase()&&<button type="button" disabled={adminAccessBusy} onClick={()=>{if(window.confirm('Revoke administrator access for '+item.email+'? Their ProLink account will not be deleted.'))manageAdminAccess('revoke',item.email);}}>Revoke access</button>}</td></tr>)}
+    {!adminRoster.length&&<tr><td colSpan="4">No administrator records were returned.</td></tr>}
+   </tbody></table></div>
+   <p className="admin-security-note"><LockKeyhole size={15}/> The original administrator remains protected. Revoking access never deletes a ProLink account.</p>
+  </section>}
   {selectedUser&&<div className="admin-user-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelectedUser(null);}}>
    <section className="admin-user-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-user-dialog-title">
     <header className="admin-user-dialog-header"><div><span className="admin-kicker">USER ACCOUNT · VIEW ONLY</span><h2 id="admin-user-dialog-title">{selectedUser.profile?.professional_name||selectedUser.profile?.full_name||'ProLink user'}</h2><p>{selectedUser.email||selectedUser.id}</p></div><button type="button" onClick={()=>setSelectedUser(null)} aria-label="Close user profile"><X size={20}/></button></header>
