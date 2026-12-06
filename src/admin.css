@@ -361,3 +361,11 @@
 .admin-access-form button:disabled{opacity:.55}
 .admin-panel .admin-security-note{display:flex;gap:8px;align-items:center;margin-top:16px;padding:12px;border-radius:10px;background:#f2f6fb;color:#63758b;font-size:11px;line-height:1.5}
 @media(max-width:680px){.admin-access-form{grid-template-columns:1fr}.admin-access-form button{width:100%}}
+
+
+.admin-access-feedback{display:grid;gap:5px;margin:12px 0 18px;padding:13px 15px;border:1px solid;border-radius:11px;font-size:13px;line-height:1.5}
+.admin-access-feedback b{font-size:13px}
+.admin-access-feedback small{font-size:11px;opacity:.8}
+.admin-access-feedback.is-success{color:#17633b;background:#effaf3;border-color:#b8e5c8}
+.admin-access-feedback.is-error{color:#9b2c2c;background:#fff3f2;border-color:#f1c2bf}
+.admin-section-heading button{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid #d7e1ed;border-radius:8px;background:#fff;color:#173b64;font-weight:700;font-size:11px}
