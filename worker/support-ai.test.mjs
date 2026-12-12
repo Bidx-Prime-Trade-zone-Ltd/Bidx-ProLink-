@@ -214,7 +214,7 @@ test("vision analysis safely extracts image description and credential flags", (
 });
 
 test("Office XML extraction decodes common entities and preserves paragraph breaks", () => {
-  assert.equal(supportDecodeXml("<w:p><w:r><w:t>ProLink &amp; profile</w:t></w:r></w:p><w:p><w:r><w:t>Second line</w:t></w:r></w:p>"), "ProLink & profile\n Second line");
+  assert.equal(supportDecodeXml("<w:p><w:r><w:t>ProLink &amp; profile</w:t></w:r></w:p><w:p><w:r><w:t>Second line</w:t></w:r></w:p>"), "ProLink & profile\nSecond line");
 });
 
 test("attachment pipeline extracts PDFs and Office documents before storing and blocks sensitive content", () => {
