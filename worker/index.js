@@ -1123,7 +1123,7 @@ const PROLINK_CREDENTIAL_GUIDANCE = {
   FJI:"Fiji: recognised TVET qualification, Fiji National University trade certificate or relevant occupational competence award.",
   PNG:"Papua New Guinea: National Training Council-recognised TVET qualification, trade-test certificate or apprenticeship award."
 };
-const PROLINK_SUPPORT_TEXT_MODEL="@cf/meta/llama-3.1-8b-instruct-fast";
+const PROLINK_SUPPORT_TEXT_MODEL="@cf/zai-org/glm-4.7-flash";
 const PROLINK_SUPPORT_VISION_MODEL="@cf/meta/llama-3.2-11b-vision-instruct";
 function supportName(user){
   const meta=user?.user_metadata||{};
