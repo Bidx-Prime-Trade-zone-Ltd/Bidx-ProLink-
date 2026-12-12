@@ -1766,7 +1766,7 @@ function supportParseVisionAnalysis(raw){
     const flagged=Array.isArray(parsed.sensitive_findings)?parsed.sensitive_findings:[];
     const allowedKinds=new Set(["password","otp","one_time_code","api_key","bearer_token","access_token","refresh_token","private_key","recovery_code","session_cookie","payment_card","credential","credentials","possible_visible_secret"]);
     const safeFindings=flagged.map(value=>String(value).toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"")).filter(value=>allowedKinds.has(value)).slice(0,12);
-    return {description,visible_text,sensitive_findings:safeFindings,sensitive_detected:parsed.sensitive_detected===true||parsed.contains_credentials===true};
+    return {description,visible_text,sensitive_findings:safeFindings,sensitive_detected:parsed.sensitive_detected===true||parsed.contains_credentials===true||safeFindings.length>0};
   }
   return {description:text.slice(0,5000),visible_text:"",sensitive_findings:[],sensitive_detected:/\b(?:password|api key|access token|private key|one[- ]time code|otp)\b/i.test(text)};
 }
