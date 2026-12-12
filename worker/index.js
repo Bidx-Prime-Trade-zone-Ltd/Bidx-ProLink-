@@ -1249,7 +1249,7 @@ async function supportConversation(config,userId){
 async function supportInsertMessage(config,conversationId,role,content,options={}){
   const rows=await supabaseRest(config,"/rest/v1/prolink_support_messages",{method:"POST",headers:{prefer:"return=representation"},body:JSON.stringify({
     conversation_id:conversationId,sender_user_id:options.senderUserId||null,sender_role:role,
-    content:String(content||"").slice(0,8000),attachments:options.attachments||[],pinned_for_admin:!!options.pinned
+    content:String(content||"").slice(0,Math.min(30000,Number(options.contentLimit)||8000)),attachments:options.attachments||[],pinned_for_admin:!!options.pinned
   })});
   await supabaseRest(config,"/rest/v1/prolink_support_conversations?id=eq."+encodeURIComponent(conversationId),{
     method:"PATCH",headers:{prefer:"return=minimal"},body:JSON.stringify({last_message_at:new Date().toISOString(),updated_at:new Date().toISOString()})
@@ -1588,7 +1588,7 @@ async function supportAiReply(env,context,history,message){
   const maxTokens=broadRequest?2200:latestUserMessage.length<90?850:1400;
   const messages=[
     {role:"system",content:prolinkSupportSystemPrompt(context)},
-    ...history.filter(item=>["user","ai","admin"].includes(item.sender_role)).slice(-8).map(item=>({role:item.sender_role==="ai"?"assistant":item.sender_role==="admin"?"assistant":"user",content:String(item.content||"").slice(0,12000)}))
+    ...history.filter(item=>["user","ai","admin"].includes(item.sender_role)).slice(-8).map(item=>({role:item.sender_role==="ai"?"assistant":item.sender_role==="admin"?"assistant":"user",content:String(item.content||"").slice(0,30000)}))
   ];
   const cleanReply=raw=>String(raw||"").trim().replace(/^(?:(?:hello|hi|hey|good morning|good afternoon|good evening)(?:, [^.!?]{1,60})?[.!?] *)+/i,"");
   // Cloudflare Workers AI is the primary provider. OpenRouter is only a fallback.
@@ -1879,9 +1879,9 @@ async function supportAttachment(request,env){
     if(visibleText)contentParts.push("Visible text transcribed from the image:\n"+visibleText);
     if(extractedText)contentParts.push("Extracted document text (up to 30,000 characters):\n"+extractedText);
     const extracted=contentParts.join("\n\n");
-    const attachment={name:safe,mime_type:file.type,size:file.size,path:key,kind:isImage?"image":"document",category,ai_summary:extracted.slice(0,12000)||null,analysis_status:extracted?"analysed":"stored_without_text_extraction"};
+    const attachment={name:safe,mime_type:file.type,size:file.size,path:key,kind:isImage?"image":"document",category,ai_summary:extracted.slice(0,30000)||null,analysis_status:extracted?"analysed":"stored_without_text_extraction"};
     const messageText="User uploaded "+(isImage?"an image":"a document")+": "+safe+". File category: "+category+".\n"+(extracted||description||"No readable text or visual analysis was available. Be transparent about this and do not claim to have read it.");
-    const saved=await supportInsertMessage(auth.config,conversation.id,"user",messageText,{senderUserId:auth.user.id,attachments:[attachment],pinned:true});
+    const saved=await supportInsertMessage(auth.config,conversation.id,"user",messageText,{senderUserId:auth.user.id,attachments:[attachment],pinned:true,contentLimit:30000});
     const history=[{sender_role:"user",content:messageText}];
     const analysisPrompt=isImage
       ?"Describe what this uploaded image contains, transcribe important legible text, explain any visible error or form fields, and give the user practical next steps. Be clear about uncertainty."
