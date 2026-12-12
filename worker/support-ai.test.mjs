@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportUnreadUserCount } from "./index.js";
+import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportDecodeXml, supportUnreadUserCount } from "./index.js";
 
 test("greeting replies match the user's exact greeting and include their first name", () => {
   assert.equal(supportGreetingReply("Good morning", "Ada"), "Good morning, Ada. How may I help you today?");
@@ -166,29 +166,66 @@ test("Admin support unread notifications count distinct users, not messages", ()
   assert.equal(supportUnreadUserCount([], conversations), 0);
 });
 
-test("ProLink support prefers the OpenRouter free model router when a Worker secret is configured", () => {
+test("Cloudflare Workers AI is primary and OpenRouter is the text and vision fallback", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
-  assert.ok(source.includes("env.OPENROUTER_API_KEY"));
-  assert.ok(source.includes('env.OPENROUTER_MODEL||"openrouter/free"'));
-  assert.ok(source.includes("https://openrouter.ai/api/v1/chat/completions"));
-  assert.ok(source.includes("HTTP-Referer"));
-  assert.ok(source.includes("X-Title"));
-  assert.ok(source.includes("env.AI.run(PROLINK_SUPPORT_TEXT_MODEL"));
+  const aiStart = source.indexOf("async function supportAiReply");
+  const aiEnd = source.indexOf("async function supportMessages", aiStart);
+  const aiSource = source.slice(aiStart, aiEnd);
+  assert.ok(aiSource.indexOf("env.AI.run(PROLINK_SUPPORT_TEXT_MODEL") < aiSource.indexOf("env.OPENROUTER_API_KEY"));
+  assert.ok(aiSource.includes('env.OPENROUTER_MODEL||"openrouter/free"'));
+  assert.ok(aiSource.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.ok(aiSource.includes("HTTP-Referer"));
+  assert.ok(aiSource.includes("X-Title"));
+  assert.ok(source.includes("env.AI.run(PROLINK_SUPPORT_VISION_MODEL"));
+  assert.ok(source.includes("OPENROUTER_VISION_MODEL"));
 });
 
-test("ProLink AI understands imperfect language but remains restricted to ProLink support", () => {
+test("ProLink remains the assistant's primary role while broad general knowledge is enabled", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
   assert.ok(source.includes("BROAD LANGUAGE UNDERSTANDING AND HUMAN-ERROR TOLERANCE"));
   assert.ok(source.includes("Nigerian English and other international English varieties"));
   assert.ok(source.includes("misspellings"));
-  assert.ok(source.includes("STRICT PROLINK-ONLY SERVICE SCOPE"));
-  assert.ok(source.includes("accurately and briefly restating or paraphrasing what they actually asked or said"));
-  assert.ok(source.includes("Do not answer the unrelated question"));
-  assert.ok(source.includes("End by inviting a ProLink-related question"));
+  assert.ok(source.includes("WIDE GENERAL KNOWLEDGE WITH PROLINK-FIRST PRIORITY"));
+  assert.ok(source.includes("do not refuse merely because a question is not about ProLink"));
+  assert.ok(source.includes("PRIMARY ROLE — PROLINK APP ADMINISTRATOR AND NAVIGATION GUIDE"));
+  assert.ok(source.includes("ATTACHMENT UNDERSTANDING AND SECURITY"));
 });
 
 test("ProLink AI keeps a larger answer budget for comprehensive questions", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
-  assert.ok(source.includes("broadRequest?1600"));
-  assert.ok(source.includes("latestUserMessage.length<90?650:1000"));
+  assert.ok(source.includes("broadRequest?2200"));
+  assert.ok(source.includes("latestUserMessage.length<90?850:1400"));
+});
+
+test("sensitive attachment scanning detects credential patterns without returning the secret", () => {
+  assert.deepEqual(supportSensitiveContentFindings("password: hunter2"), ["password_or_secret"]);
+  assert.ok(supportSensitiveContentFindings("Authorization: Bearer abcdefghijklmnopqrstuvwxyz").includes("bearer_token"));
+  assert.ok(supportSensitiveContentFindings("-----BEGIN RSA PRIVATE KEY-----").includes("private_key"));
+  assert.ok(supportSensitiveContentFindings("ghp_abcdefghijklmnopqrstuvwxyz1234567890").includes("cloud_or_api_key"));
+  assert.deepEqual(supportSensitiveContentFindings("A normal professional CV with skills and experience."), []);
+});
+
+test("vision analysis safely extracts image description and credential flags", () => {
+  const result = supportParseVisionAnalysis('{"description":"A screenshot of a login page","visible_text":"Email field and Sign in button","sensitive_detected":true,"sensitive_findings":["password_visible"]}');
+  assert.equal(result.description, "A screenshot of a login page");
+  assert.equal(result.visible_text, "Email field and Sign in button");
+  assert.equal(result.sensitive_detected, true);
+  assert.deepEqual(result.sensitive_findings, ["password_visible"]);
+});
+
+test("Office XML extraction decodes common entities and preserves paragraph breaks", () => {
+  assert.equal(supportDecodeXml("<w:p><w:r><w:t>ProLink &amp; profile</w:t></w:r></w:p><w:p><w:r><w:t>Second line</w:t></w:r></w:p>"), "ProLink & profile\n Second line");
+});
+
+test("attachment pipeline extracts PDFs and Office documents before storing and blocks sensitive content", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function supportAttachment(request,env)");
+  const end = source.indexOf("async function supportUserAttachment", start);
+  const upload = source.slice(start, end);
+  assert.ok(upload.indexOf("supportVisionAnalysis(env,bytes,file.type)") < upload.indexOf("env.R2.put(key,bytes"));
+  assert.ok(upload.includes("supportExtractPdfText(bytes)"));
+  assert.ok(upload.includes("supportExtractOfficeText(bytes,file.type)"));
+  assert.ok(upload.includes("if(sensitiveFindings.length)"));
+  assert.ok(upload.includes("I have not stored the attachment"));
+  assert.ok(upload.includes("supportAiReply(env,context,history,analysisPrompt)"));
 });
