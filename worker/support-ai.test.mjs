@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportDecodeXml, supportUnreadUserCount } from "./index.js";
+import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportUnreadUserCount } from "./index.js";
 
 test("greeting replies match the user's exact greeting and include their first name", () => {
   assert.equal(supportGreetingReply("Good morning", "Ada"), "Good morning, Ada. How may I help you today?");
@@ -213,18 +213,14 @@ test("vision analysis safely extracts image description and credential flags", (
   assert.deepEqual(result.sensitive_findings, ["password_visible"]);
 });
 
-test("Office XML extraction decodes common entities and preserves paragraph breaks", () => {
-  assert.equal(supportDecodeXml("<w:p><w:r><w:t>ProLink &amp; profile</w:t></w:r></w:p><w:p><w:r><w:t>Second line</w:t></w:r></w:p>"), "ProLink & profile\nSecond line");
-});
-
-test("attachment pipeline extracts PDFs and Office documents before storing and blocks sensitive content", () => {
+test("attachment pipeline uses Cloudflare AI conversion and blocks sensitive content before storage", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
   const start = source.indexOf("async function supportAttachment(request,env)");
   const end = source.indexOf("async function supportUserAttachment", start);
   const upload = source.slice(start, end);
   assert.ok(upload.indexOf("supportVisionAnalysis(env,bytes,file.type)") < upload.indexOf("env.R2.put(key,bytes"));
-  assert.ok(upload.includes("supportExtractPdfText(bytes)"));
-  assert.ok(upload.includes("supportExtractOfficeText(bytes,file.type)"));
+  assert.ok(upload.includes("supportConvertWithWorkersAI(env,safe,bytes,file.type)"));
+  assert.ok(upload.includes("env.AI.toMarkdown"));
   assert.ok(upload.includes("if(sensitiveFindings.length)"));
   assert.ok(upload.includes("I have not stored the attachment"));
   assert.ok(upload.includes("supportAiReply(env,context,history,analysisPrompt)"));
@@ -237,7 +233,7 @@ test("unreadable images, PDFs and Office files are blocked before R2 storage", (
   const end = source.indexOf("async function supportUserAttachment", start);
   const upload = source.slice(start, end);
   assert.ok(upload.includes("!description&&!visibleText"));
-  assert.ok(upload.includes('file.type==="application/pdf"&&!extractedText'));
+  assert.ok(upload.includes("!extractedText)return blockUnreadable"));
   assert.ok(upload.includes("blockUnreadable"));
   assert.ok(upload.indexOf("blockUnreadable") < upload.indexOf("env.R2.put(key,bytes"));
 });
@@ -249,12 +245,12 @@ test("Cloudflare Markdown conversion results are normalized from binding respons
   assert.equal(supportMarkdownConversionText([{format:"error",error:"Unsupported file"}]).text, "");
 });
 
-test("Cloudflare Workers AI document conversion is used before local PDF and Office fallbacks", () => {
+test("Cloudflare Workers AI document conversion is used for PDF, image and Office files", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
   assert.ok(source.includes("env.AI.toMarkdown"));
   assert.ok(source.includes("conversionOptions:{output:{format:\"markdown\"},pdf:{metadata:false}}"));
   const start = source.indexOf("async function supportAttachment(request,env)");
   const end = source.indexOf("async function supportUserAttachment", start);
   const upload = source.slice(start, end);
-  assert.ok(upload.indexOf("supportConvertWithWorkersAI(env,safe,bytes,file.type)") < upload.indexOf("supportExtractPdfText(bytes)"));
+  assert.ok(upload.indexOf("supportConvertWithWorkersAI(env,safe,bytes,file.type)") < upload.indexOf("env.R2.put(key,bytes"));
 });
