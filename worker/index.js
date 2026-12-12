@@ -1829,7 +1829,7 @@ async function supportZipEntry(bytes,wantedNames){
   return found;
 }
 function supportDecodeXml(value){
-  return String(value||"").replace(/<w:tab\b[^>]*\/>/g,"\t").replace(/<\/w:p>/g,"\n").replace(/<[^>]+>/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).replace(/[ \t]+/g," ").replace(/\n\s+/g,"\n").trim();
+  return String(value||"").replace(/<w:tab\b[^>]*\/>/g,"\t").replace(/<\/w:p>/g,"\n").replace(/<[^>]+>/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).replace(/[ \t]+/g," ").replace(/[ \t]+\n/g,"\n").replace(/\n\s+/g,"\n").trim();
 }
 async function supportExtractOfficeText(bytes,mimeType){
   if(mimeType==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"){
