@@ -1734,9 +1734,22 @@ function supportSensitiveContentFindings(value){
     ["bearer_token",/\bBearer\s+[A-Za-z0-9._~+\/-]{16,}/i],
     ["password_or_secret",/\b(?:password|passwd|passcode|secret|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret)\s*[:=]\s*[^\s,;]{4,}/i],
     ["one_time_code",/\b(?:otp|one[- ]time (?:password|code)|verification code|recovery code)\s*[:=]?\s*\d{4,10}\b/i],
-    ["payment_card",/\b(?:\d[ -]*?){13,19}\b/]
+
   ];
   for(const [kind,pattern] of checks)if(pattern.test(text))findings.push(kind);
+  const cardCandidates=text.match(/(?:\\d[ -]?){13,19}/g)||[];
+  const isLuhnCard=value=>{
+    const digits=value.replace(/\\D/g,"");
+    if(digits.length<13||digits.length>19)return false;
+    let sum=0,doubleDigit=false;
+    for(let i=digits.length-1;i>=0;i--){
+      let digit=Number(digits[i]);
+      if(doubleDigit){digit*=2;if(digit>9)digit-=9;}
+      sum+=digit;doubleDigit=!doubleDigit;
+    }
+    return sum%10===0;
+  };
+  if(cardCandidates.some(isLuhnCard))findings.push("payment_card");
   return [...new Set(findings)];
 }
 function supportParseVisionAnalysis(raw){
