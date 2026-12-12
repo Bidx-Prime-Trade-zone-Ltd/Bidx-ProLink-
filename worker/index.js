@@ -1890,6 +1890,14 @@ async function supportAttachment(request,env){
       const ai=await supportInsertMessage(auth.config,conversation.id,"ai",warning);
       return json({success:true,security_warning:true,messages:[saved,ai].filter(Boolean)});
     }
+    const blockUnreadable=async warning=>{
+      const saved=await supportInsertMessage(auth.config,conversation.id,"user","An attachment upload was stopped before storage because it could not be safely inspected.",{senderUserId:auth.user.id});
+      const ai=await supportInsertMessage(auth.config,conversation.id,"ai",warning);
+      return json({success:true,security_warning:true,messages:[saved,ai].filter(Boolean)});
+    };
+    if(file.type.startsWith("image/")&&!description&&!visibleText)return blockUnreadable("I could not reliably inspect this image, so I have not stored it. Please try again later or upload a clearer JPEG, PNG or WebP image. Redact passwords, OTPs, API keys and other private details before uploading.");
+    if(file.type==="application/pdf"&&!extractedText)return blockUnreadable("I could not extract readable text from this PDF. It may be scanned or image-only. I have not stored it because I cannot reliably inspect its contents for private credentials. Please upload a text-selectable PDF or send clear screenshots of its pages after redacting passwords, OTPs and API keys.");
+    if((file.type==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||file.type==="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")&&!extractedText)return blockUnreadable("I could not extract readable content from this Office document, so I have not stored it. Please save it again as DOCX/XLSX or export it as a text-selectable PDF, then upload a redacted copy.");
     const key="support/"+auth.user.id+"/"+conversation.id+"/"+crypto.randomUUID()+"-"+safe;
     await env.R2.put(key,bytes,{httpMetadata:{contentType:file.type,contentDisposition:"inline; filename*=UTF-8''"+encodeURIComponent(safe)}});
     const isImage=file.type.startsWith("image/");
