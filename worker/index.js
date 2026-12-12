@@ -1793,6 +1793,21 @@ async function supportVisionAnalysis(env,bytes,mimeType){
   }
   return {description:"",visible_text:"",sensitive_findings:[],sensitive_detected:false};
 }
+function supportMarkdownConversionText(result){
+  const item=Array.isArray(result)?result[0]:Array.isArray(result?.result)?result.result[0]:result?.result||result;
+  if(!item||item.format==="error")return {text:"",error:String(item?.error||"Cloudflare document conversion returned no readable result.")};
+  return {text:String(item.data||item.text||"").trim().slice(0,30000),error:"",format:String(item.format||"markdown")};
+}
+async function supportConvertWithWorkersAI(env,name,bytes,mimeType){
+  if(!env.AI||typeof env.AI.toMarkdown!=="function")return {text:"",error:"Cloudflare Workers AI document conversion is unavailable."};
+  try{
+    const result=await env.AI.toMarkdown([{name,blob:new Blob([bytes],{type:mimeType})}],{conversionOptions:{output:{format:"markdown"},pdf:{metadata:false}}});
+    return supportMarkdownConversionText(result);
+  }catch(error){
+    console.error("[prolink-support] cloudflare_markdown_conversion_failed",{name:error?.name||"Error",message:String(error?.message||"").slice(0,220)});
+    return {text:"",error:"Cloudflare Workers AI could not convert this attachment."};
+  }
+}
 async function supportExtractPdfText(bytes){
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes),useSystemFonts:false,isEvalSupported:false,disableFontFace:true}).promise;
   const pages=[],limit=Math.min(pdf.numPages,40);
@@ -1859,8 +1874,8 @@ async function supportAttachment(request,env){
   let form;try{form=await request.formData();}catch{return json({error:"The selected file could not be read."},400);}
   const file=form.get("file");
   if(!file||typeof file.arrayBuffer!=="function")return json({error:"Choose an image or document first."},400);
-  const allowed=new Set(["image/jpeg","image/png","image/webp","application/pdf","text/plain","text/csv","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]);
-  if(!allowed.has(file.type))return json({error:"Supported readable uploads are JPEG, PNG, WebP images; text-based PDFs; TXT and CSV; DOCX and XLSX. Save legacy DOC/XLS files as DOCX/XLSX first."},415);
+  const allowed=new Set(["image/jpeg","image/png","image/webp","image/gif","image/bmp","image/svg+xml","application/pdf","text/plain","text/csv","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/msword","application/vnd.ms-excel","application/vnd.ms-excel.sheet.macroenabled.12","application/vnd.ms-excel.sheet.binary.macroenabled.12","application/vnd.oasis.opendocument.spreadsheet","application/vnd.oasis.opendocument.text","application/xml","text/xml","text/html"]);
+  if(!allowed.has(file.type))return json({error:"Supported uploads include JPEG, PNG, WebP, GIF, BMP and SVG images; PDF; TXT/CSV; DOCX/DOC; XLSX/XLS/XLSM/XLSB; ODT/ODS; XML and HTML documents."},415);
   if(file.size>10*1024*1024)return json({error:"Files must be no larger than 10 MB."},413);
   try{
     const conversation=await supportConversation(auth.config,auth.user.id);
