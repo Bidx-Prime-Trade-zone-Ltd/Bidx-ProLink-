@@ -1737,9 +1737,9 @@ function supportSensitiveContentFindings(value){
 
   ];
   for(const [kind,pattern] of checks)if(pattern.test(text))findings.push(kind);
-  const cardCandidates=text.match(/(?:\\d[ -]?){13,19}/g)||[];
+  const cardCandidates=text.match(/(?:\d[ -]?){13,19}/g)||[];
   const isLuhnCard=value=>{
-    const digits=value.replace(/\\D/g,"");
+    const digits=value.replace(/\D/g,"");
     if(digits.length<13||digits.length>19)return false;
     let sum=0,doubleDigit=false;
     for(let i=digits.length-1;i>=0;i--){
