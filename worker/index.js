@@ -2148,4 +2148,4 @@ export default {
   }
 };
 
-export { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportUnreadUserCount, supportUnreadIncomingMessageCount, adminDashboard, adminBroadcasts, broadcastEmailHtml };
+export { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportConvertWithWorkersAI, supportUnreadUserCount, supportUnreadIncomingMessageCount, adminDashboard, adminBroadcasts, broadcastEmailHtml };
