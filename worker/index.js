@@ -722,7 +722,7 @@ async function workRequestThread(request,env,requestId,resource,attachmentId=nul
       if(!env.R2)return json({error:"Private file storage is not configured."},503);
       let form;try{form=await request.formData();}catch{return json({error:"The attachment could not be read. Please choose the file again."},400);}
       const file=form.get("file"),caption=String(form.get("caption")||"").trim();
-      const allowed=new Set(["image/jpeg","image/png","image/webp","application/pdf","text/plain","text/csv","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]);
+      const allowed=new Set(["image/jpeg","image/png","image/webp","application/pdf","text/plain","text/csv","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]);
       if(!file||typeof file.arrayBuffer!=="function"||!allowed.has(file.type))return json({error:"Choose a JPEG, PNG, WebP image, PDF, Word, Excel, CSV or text file."},400);
       if(file.size<1||file.size>10485760)return json({error:"Attachments must be no larger than 10 MB."},400);
       if(caption.length>1000)return json({error:"Attachment caption is too long."},400);
@@ -1851,8 +1851,7 @@ async function supportAttachment(request,env){
       return json({success:true,security_warning:true,messages:[saved,ai].filter(Boolean)});
     };
     if(file.type.startsWith("image/")&&!description&&!visibleText)return blockUnreadable("I could not reliably inspect this image, so I have not stored it. Please try again later or upload a clearer JPEG, PNG or WebP image. Redact passwords, OTPs, API keys and other private details before uploading.");
-    if((file.type==="application/pdf"||file.type==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||file.type==="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"||file.type==="application/msword"||file.type==="application/vnd.ms-excel")&&!extractedText)return blockUnreadable("I could not extract readable content from this document, so I have not stored it. Please export it to a supported text-selectable PDF or modern Office format, then upload a redacted copy.");
-    if((file.type==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||file.type==="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")&&!extractedText)return blockUnreadable("I could not extract readable content from this Office document, so I have not stored it. Please save it again as DOCX/XLSX or export it as a text-selectable PDF, then upload a redacted copy.");
+    if(!file.type.startsWith("image/")&&file.type!=="text/plain"&&file.type!=="text/csv"&&!extractedText)return blockUnreadable("I could not extract readable content from this document, so I have not stored it. Please export it to a supported PDF or modern Office format, then upload a redacted copy.");
     const key="support/"+auth.user.id+"/"+conversation.id+"/"+crypto.randomUUID()+"-"+safe;
     await env.R2.put(key,bytes,{httpMetadata:{contentType:file.type,contentDisposition:"inline; filename*=UTF-8''"+encodeURIComponent(safe)}});
     const isImage=file.type.startsWith("image/");
