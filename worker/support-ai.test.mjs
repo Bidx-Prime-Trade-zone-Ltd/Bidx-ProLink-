@@ -202,6 +202,8 @@ test("sensitive attachment scanning detects credential patterns without returnin
   assert.ok(supportSensitiveContentFindings("Authorization: Bearer abcdefghijklmnopqrstuvwxyz").includes("bearer_token"));
   assert.ok(supportSensitiveContentFindings("-----BEGIN RSA PRIVATE KEY-----").includes("private_key"));
   assert.ok(supportSensitiveContentFindings("ghp_abcdefghijklmnopqrstuvwxyz1234567890").includes("cloud_or_api_key"));
+  assert.ok(supportSensitiveContentFindings("Card number: 4111 1111 1111 1111").includes("payment_card"));
+  assert.deepEqual(supportSensitiveContentFindings("Reference: 1234567890123456"), []);
   assert.deepEqual(supportSensitiveContentFindings("A normal professional CV with skills and experience."), []);
 });
 
@@ -214,6 +216,8 @@ test("vision analysis safely extracts image description and credential flags", (
   const unsafe = supportParseVisionAnalysis('{"description":"Screenshot","visible_text":"","sensitive_detected":true,"sensitive_findings":["password=NeverEchoThisSecret123"]}');
   assert.deepEqual(unsafe.sensitive_findings, []);
   assert.equal(unsafe.sensitive_detected, true);
+  const categoryOnly = supportParseVisionAnalysis('{"description":"Document image","visible_text":"","sensitive_findings":["api_key"]}');
+  assert.equal(categoryOnly.sensitive_detected, true);
 });
 
 test("attachment pipeline uses Cloudflare AI conversion and blocks sensitive content before storage", () => {
