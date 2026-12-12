@@ -1,4 +1,3 @@
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 function json(body, status = 200, cacheControl = "no-store") {
   return new Response(JSON.stringify(body), {
     status,
@@ -1808,66 +1807,6 @@ async function supportConvertWithWorkersAI(env,name,bytes,mimeType){
     return {text:"",error:"Cloudflare Workers AI could not convert this attachment."};
   }
 }
-async function supportExtractPdfText(bytes){
-  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes),useSystemFonts:false,isEvalSupported:false,disableFontFace:true}).promise;
-  const pages=[],limit=Math.min(pdf.numPages,40);
-  for(let pageNumber=1;pageNumber<=limit;pageNumber++){
-    const page=await pdf.getPage(pageNumber),content=await page.getTextContent();
-    const line=content.items.map(item=>typeof item.str==="string"?item.str:"").filter(Boolean).join(" ").replace(/\s+/g," ").trim();
-    if(line)pages.push("Page "+pageNumber+": "+line);
-    if(pages.join("\n").length>=30000)break;
-  }
-  return {text:pages.join("\n").slice(0,30000),pagesRead:limit,totalPages:pdf.numPages};
-}
-async function supportZipEntry(bytes,wantedNames){
-  const data=new Uint8Array(bytes),view=new DataView(bytes),minimum=Math.max(0,data.length-65557);
-  let end=-1;
-  for(let i=data.length-22;i>=minimum;i--)if(view.getUint32(i,true)===0x06054b50){end=i;break;}
-  if(end<0)throw new Error("Office document archive directory not found");
-  const count=view.getUint16(end+10,true),directoryOffset=view.getUint32(end+16,true);
-  const wanted=new Set(wantedNames),found={};let offset=directoryOffset;
-  for(let i=0;i<count&&offset+46<=data.length;i++){
-    if(view.getUint32(offset,true)!==0x02014b50)break;
-    const method=view.getUint16(offset+10,true),compressedSize=view.getUint32(offset+20,true),nameLength=view.getUint16(offset+28,true),extraLength=view.getUint16(offset+30,true),commentLength=view.getUint16(offset+32,true),localOffset=view.getUint32(offset+42,true);
-    const name=new TextDecoder().decode(data.subarray(offset+46,offset+46+nameLength));
-    if(wanted.has(name)&&localOffset+30<=data.length){
-      const localName=view.getUint16(localOffset+26,true),localExtra=view.getUint16(localOffset+28,true),start=localOffset+30+localName+localExtra;
-      const compressed=data.slice(start,start+compressedSize);
-      let decoded;
-      if(method===0)decoded=compressed;
-      else if(method===8){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));decoded=new Uint8Array(await new Response(stream).arrayBuffer());}
-      else throw new Error("Unsupported Office document compression");
-      found[name]=new TextDecoder().decode(decoded);
-    }
-    offset+=46+nameLength+extraLength+commentLength;
-  }
-  return found;
-}
-function supportDecodeXml(value){
-  return String(value||"").replace(/<w:tab\b[^>]*\/>/g,"\t").replace(/<\/w:p>/g,"\n").replace(/<[^>]+>/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16))).replace(/[ \t]+/g," ").replace(/[ \t]+\n/g,"\n").replace(/\n\s+/g,"\n").trim();
-}
-async function supportExtractOfficeText(bytes,mimeType){
-  if(mimeType==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"){
-    const entries=await supportZipEntry(bytes,["word/document.xml","word/header1.xml","word/footer1.xml","word/footnotes.xml","word/endnotes.xml"]);
-    return Object.entries(entries).map(([name,xml])=>"["+name+"]\n"+supportDecodeXml(xml)).join("\n").slice(0,30000);
-  }
-  if(mimeType==="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"){
-    const entries=await supportZipEntry(bytes,["xl/sharedStrings.xml","xl/worksheets/sheet1.xml","xl/worksheets/sheet2.xml","xl/worksheets/sheet3.xml"]);
-    const shared=[...(entries["xl/sharedStrings.xml"]||"").matchAll(/<si[\s\S]*?<\/si>/g)].map(m=>supportDecodeXml(m[0]));
-    const sheets=Object.entries(entries).filter(([name])=>name.includes("/worksheets/")).map(([name,xml])=>{
-      const rows=[...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(match=>{
-        const cells=[...match[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)].map(cell=>{
-          const type=cell[1].match(/\bt="([^"]+)"/)?.[1],value=cell[2].match(/<v>([\s\S]*?)<\/v>/)?.[1]||supportDecodeXml(cell[2]);
-          return type==="s"?(shared[Number(value)]||""):supportDecodeXml(value);
-        });
-        return cells.filter(Boolean).join(" | ");
-      }).filter(Boolean);
-      return "["+name+"]\n"+rows.join("\n");
-    });
-    return sheets.join("\n").slice(0,30000);
-  }
-  return "";
-}
 async function supportAttachment(request,env){
   const auth=await signedInProfileUser(request,env);if(auth.error)return auth.error;
   if(!env.R2)return json({error:"Support file storage is not connected. Please contact Admin."},503);
@@ -1896,13 +1835,6 @@ async function supportAttachment(request,env){
     }else{
       const converted=await supportConvertWithWorkersAI(env,safe,bytes,file.type);
       extractedText=converted.text;
-      if(!extractedText&&file.type==="application/pdf"){
-        try{const parsed=await supportExtractPdfText(bytes);extractedText=parsed.text;if(!extractedText)description="This PDF has no selectable text on the pages inspected. It may be scanned or image-only.";if(parsed.totalPages>40)description+=" Only the first 40 pages were inspected.";}
-        catch(error){console.error("[prolink-support] pdf_extract_failed",{name:error?.name||"Error"});description="The PDF could not be parsed by the fallback reader.";}
-      }
-      if(!extractedText&&["application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(file.type)){
-        try{extractedText=await supportExtractOfficeText(bytes,file.type);}catch(error){console.error("[prolink-support] office_extract_failed",{name:error?.name||"Error"});description="The Office file could not be parsed by the fallback reader.";}
-      }
       if(file.type==="text/csv"&&!extractedText)extractedText=new TextDecoder("utf-8",{fatal:false}).decode(bytes).replace(/\\u0000/g,"").slice(0,30000);
       sensitiveFindings.push(...supportSensitiveContentFindings(extractedText+"\\n"+description));
     }
@@ -2195,4 +2127,4 @@ export default {
   }
 };
 
-export { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportDecodeXml, supportUnreadUserCount, supportUnreadIncomingMessageCount, adminDashboard, adminBroadcasts, broadcastEmailHtml };
+export { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportUnreadUserCount, supportUnreadIncomingMessageCount, adminDashboard, adminBroadcasts, broadcastEmailHtml };
