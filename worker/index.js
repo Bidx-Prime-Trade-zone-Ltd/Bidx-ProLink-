@@ -1883,20 +1883,28 @@ async function supportAttachment(request,env){
     const bytes=await file.arrayBuffer(),category=supportAttachmentCategory(safe,file.type);
     let extractedText="",description="",visibleText="",sensitiveFindings=[];
     if(file.type.startsWith("image/")){
-      const analysis=await supportVisionAnalysis(env,bytes,file.type);
-      description=analysis.description;visibleText=analysis.visible_text;
-      if(analysis.sensitive_detected)sensitiveFindings.push(...(analysis.sensitive_findings.length?analysis.sensitive_findings:["possible_visible_secret"]));
-      sensitiveFindings.push(...supportSensitiveContentFindings(description+"\n"+visibleText));
-    }else if(file.type==="application/pdf"){
-      try{const parsed=await supportExtractPdfText(bytes);extractedText=parsed.text;if(!extractedText)description="This PDF has no selectable text on the pages inspected. It may be a scanned document or image-only PDF.";if(parsed.totalPages>40)description+=" Only the first 40 pages were inspected.";}
-      catch(error){console.error("[prolink-support] pdf_extract_failed",{name:error?.name||"Error"});description="The PDF could not be parsed. Please try a text-selectable PDF or clear page screenshots.";}
-      sensitiveFindings.push(...supportSensitiveContentFindings(extractedText));
-    }else if(file.type==="text/plain"||file.type==="text/csv"){
-      extractedText=new TextDecoder("utf-8",{fatal:false}).decode(bytes).replace(/\u0000/g,"").slice(0,30000);
+      if(["image/jpeg","image/png","image/webp"].includes(file.type)){
+        const analysis=await supportVisionAnalysis(env,bytes,file.type);
+        description=analysis.description;visibleText=analysis.visible_text;
+        if(analysis.sensitive_detected)sensitiveFindings.push(...(analysis.sensitive_findings.length?analysis.sensitive_findings:["possible_visible_secret"]));
+      }
+      if(!description&&!visibleText){const converted=await supportConvertWithWorkersAI(env,safe,bytes,file.type);description=converted.text;}
+      sensitiveFindings.push(...supportSensitiveContentFindings(description+"\\n"+visibleText));
+    }else if(file.type==="text/plain"){
+      extractedText=new TextDecoder("utf-8",{fatal:false}).decode(bytes).replace(/\\u0000/g,"").slice(0,30000);
       sensitiveFindings.push(...supportSensitiveContentFindings(extractedText));
     }else{
-      try{extractedText=await supportExtractOfficeText(bytes,file.type);}catch(error){console.error("[prolink-support] office_extract_failed",{name:error?.name||"Error"});description="The Office file could not be fully parsed. Please save it again as DOCX/XLSX or export it as PDF.";}
-      sensitiveFindings.push(...supportSensitiveContentFindings(extractedText));
+      const converted=await supportConvertWithWorkersAI(env,safe,bytes,file.type);
+      extractedText=converted.text;
+      if(!extractedText&&file.type==="application/pdf"){
+        try{const parsed=await supportExtractPdfText(bytes);extractedText=parsed.text;if(!extractedText)description="This PDF has no selectable text on the pages inspected. It may be scanned or image-only.";if(parsed.totalPages>40)description+=" Only the first 40 pages were inspected.";}
+        catch(error){console.error("[prolink-support] pdf_extract_failed",{name:error?.name||"Error"});description="The PDF could not be parsed by the fallback reader.";}
+      }
+      if(!extractedText&&["application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(file.type)){
+        try{extractedText=await supportExtractOfficeText(bytes,file.type);}catch(error){console.error("[prolink-support] office_extract_failed",{name:error?.name||"Error"});description="The Office file could not be parsed by the fallback reader.";}
+      }
+      if(file.type==="text/csv"&&!extractedText)extractedText=new TextDecoder("utf-8",{fatal:false}).decode(bytes).replace(/\\u0000/g,"").slice(0,30000);
+      sensitiveFindings.push(...supportSensitiveContentFindings(extractedText+"\\n"+description));
     }
     sensitiveFindings=[...new Set(sensitiveFindings)];
     if(sensitiveFindings.length){
@@ -1911,7 +1919,7 @@ async function supportAttachment(request,env){
       return json({success:true,security_warning:true,messages:[saved,ai].filter(Boolean)});
     };
     if(file.type.startsWith("image/")&&!description&&!visibleText)return blockUnreadable("I could not reliably inspect this image, so I have not stored it. Please try again later or upload a clearer JPEG, PNG or WebP image. Redact passwords, OTPs, API keys and other private details before uploading.");
-    if(file.type==="application/pdf"&&!extractedText)return blockUnreadable("I could not extract readable text from this PDF. It may be scanned or image-only. I have not stored it because I cannot reliably inspect its contents for private credentials. Please upload a text-selectable PDF or send clear screenshots of its pages after redacting passwords, OTPs and API keys.");
+    if((file.type==="application/pdf"||file.type==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||file.type==="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"||file.type==="application/msword"||file.type==="application/vnd.ms-excel")&&!extractedText)return blockUnreadable("I could not extract readable content from this document, so I have not stored it. Please export it to a supported text-selectable PDF or modern Office format, then upload a redacted copy.");
     if((file.type==="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||file.type==="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")&&!extractedText)return blockUnreadable("I could not extract readable content from this Office document, so I have not stored it. Please save it again as DOCX/XLSX or export it as a text-selectable PDF, then upload a redacted copy.");
     const key="support/"+auth.user.id+"/"+conversation.id+"/"+crypto.randomUUID()+"-"+safe;
     await env.R2.put(key,bytes,{httpMetadata:{contentType:file.type,contentDisposition:"inline; filename*=UTF-8''"+encodeURIComponent(safe)}});
@@ -2187,4 +2195,4 @@ export default {
   }
 };
 
-export { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportDecodeXml, supportUnreadUserCount, supportUnreadIncomingMessageCount, adminDashboard, adminBroadcasts, broadcastEmailHtml };
+export { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportDecodeXml, supportUnreadUserCount, supportUnreadIncomingMessageCount, adminDashboard, adminBroadcasts, broadcastEmailHtml };
