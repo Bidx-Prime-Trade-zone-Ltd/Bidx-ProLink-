@@ -1835,8 +1835,8 @@ async function supportAttachment(request,env){
   let form;try{form=await request.formData();}catch{return json({error:"The selected file could not be read."},400);}
   const file=form.get("file");
   if(!file||typeof file.arrayBuffer!=="function")return json({error:"Choose an image or document first."},400);
-  const allowed=new Set(["image/jpeg","image/png","image/webp","image/gif","image/bmp","image/svg+xml","application/pdf","text/plain","text/csv","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/msword","application/vnd.ms-excel","application/vnd.ms-excel.sheet.macroenabled.12","application/vnd.ms-excel.sheet.binary.macroenabled.12","application/vnd.oasis.opendocument.spreadsheet","application/vnd.oasis.opendocument.text","application/xml","text/xml","text/html"]);
-  if(!allowed.has(file.type))return json({error:"Supported uploads include JPEG, PNG, WebP, GIF, BMP and SVG images; PDF; TXT/CSV; DOCX/DOC; XLSX/XLS/XLSM/XLSB; ODT/ODS; XML and HTML documents."},415);
+  const allowed=new Set(["image/jpeg","image/png","image/webp","image/gif","image/bmp","application/pdf","text/plain","text/csv","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/msword","application/vnd.ms-excel","application/vnd.ms-excel.sheet.macroenabled.12","application/vnd.ms-excel.sheet.binary.macroenabled.12","application/vnd.oasis.opendocument.spreadsheet","application/vnd.oasis.opendocument.text"]);
+  if(!allowed.has(file.type))return json({error:"Supported uploads include JPEG, PNG, WebP, GIF and BMP images; PDF; TXT/CSV; DOCX; XLSX/XLS/XLSM/XLSB; ODT/ODS documents."},415);
   if(file.size>10*1024*1024)return json({error:"Files must be no larger than 10 MB."},413);
   try{
     const conversation=await supportConversation(auth.config,auth.user.id);
