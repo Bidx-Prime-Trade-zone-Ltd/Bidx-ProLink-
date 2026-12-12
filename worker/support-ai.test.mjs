@@ -206,11 +206,14 @@ test("sensitive attachment scanning detects credential patterns without returnin
 });
 
 test("vision analysis safely extracts image description and credential flags", () => {
-  const result = supportParseVisionAnalysis('{"description":"A screenshot of a login page","visible_text":"Email field and Sign in button","sensitive_detected":true,"sensitive_findings":["password_visible"]}');
+  const result = supportParseVisionAnalysis('{"description":"A screenshot of a login page","visible_text":"Email field and Sign in button","sensitive_detected":true,"sensitive_findings":["password"]}');
   assert.equal(result.description, "A screenshot of a login page");
   assert.equal(result.visible_text, "Email field and Sign in button");
   assert.equal(result.sensitive_detected, true);
-  assert.deepEqual(result.sensitive_findings, ["password_visible"]);
+  assert.deepEqual(result.sensitive_findings, ["password"]);
+  const unsafe = supportParseVisionAnalysis('{"description":"Screenshot","visible_text":"","sensitive_detected":true,"sensitive_findings":["password=NeverEchoThisSecret123"]}');
+  assert.deepEqual(unsafe.sensitive_findings, []);
+  assert.equal(unsafe.sensitive_detected, true);
 });
 
 test("attachment pipeline uses Cloudflare AI conversion and blocks sensitive content before storage", () => {
