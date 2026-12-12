@@ -254,3 +254,15 @@ test("Cloudflare Workers AI document conversion is used for PDF, image and Offic
   const upload = source.slice(start, end);
   assert.ok(upload.indexOf("supportConvertWithWorkersAI(env,safe,bytes,file.type)") < upload.indexOf("env.R2.put(key,bytes"));
 });
+
+
+test("OpenRouter PDF parsing is available as a fallback after Cloudflare AI conversion", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function supportConvertWithWorkersAI");
+  const end = source.indexOf("function supportExtractPdfText", start);
+  const converter = source.slice(start, end);
+  assert.ok(converter.indexOf("env.AI.toMarkdown") < converter.indexOf("env.OPENROUTER_API_KEY"));
+  assert.ok(converter.includes('type:"file"'));
+  assert.ok(converter.includes("file_data:dataUrl"));
+  assert.ok(converter.includes('id:"file-parser"'));
+});
