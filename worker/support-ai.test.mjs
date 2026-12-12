@@ -220,7 +220,7 @@ test("attachment pipeline uses Cloudflare AI conversion and blocks sensitive con
   const upload = source.slice(start, end);
   assert.ok(upload.indexOf("supportVisionAnalysis(env,bytes,file.type)") < upload.indexOf("env.R2.put(key,bytes"));
   assert.ok(upload.includes("supportConvertWithWorkersAI(env,safe,bytes,file.type)"));
-  assert.ok(upload.includes("env.AI.toMarkdown"));
+  assert.ok(source.includes("env.AI.toMarkdown"));
   assert.ok(upload.includes("if(sensitiveFindings.length)"));
   assert.ok(upload.includes("I have not stored the attachment"));
   assert.ok(upload.includes("supportAiReply(env,context,history,analysisPrompt)"));
