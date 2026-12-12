@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportUnreadUserCount } from "./index.js";
+import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportConvertWithWorkersAI, supportUnreadUserCount } from "./index.js";
 
 test("greeting replies match the user's exact greeting and include their first name", () => {
   assert.equal(supportGreetingReply("Good morning", "Ada"), "Good morning, Ada. How may I help you today?");
@@ -166,29 +166,148 @@ test("Admin support unread notifications count distinct users, not messages", ()
   assert.equal(supportUnreadUserCount([], conversations), 0);
 });
 
-test("ProLink support prefers the OpenRouter free model router when a Worker secret is configured", () => {
+test("Cloudflare Workers AI is primary and OpenRouter is the text and vision fallback", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
-  assert.ok(source.includes("env.OPENROUTER_API_KEY"));
-  assert.ok(source.includes('env.OPENROUTER_MODEL||"openrouter/free"'));
-  assert.ok(source.includes("https://openrouter.ai/api/v1/chat/completions"));
-  assert.ok(source.includes("HTTP-Referer"));
-  assert.ok(source.includes("X-Title"));
-  assert.ok(source.includes("env.AI.run(PROLINK_SUPPORT_TEXT_MODEL"));
+  const aiStart = source.indexOf("async function supportAiReply");
+  const aiEnd = source.indexOf("async function supportMessages", aiStart);
+  const aiSource = source.slice(aiStart, aiEnd);
+  assert.ok(aiSource.indexOf("env.AI.run(PROLINK_SUPPORT_TEXT_MODEL") < aiSource.indexOf("env.OPENROUTER_API_KEY"));
+  assert.ok(aiSource.includes('env.OPENROUTER_MODEL||"openrouter/free"'));
+  assert.ok(aiSource.includes("https://openrouter.ai/api/v1/chat/completions"));
+  assert.ok(aiSource.includes("HTTP-Referer"));
+  assert.ok(aiSource.includes("X-Title"));
+  assert.ok(source.includes("env.AI.run(PROLINK_SUPPORT_VISION_MODEL"));
+  assert.ok(source.includes("OPENROUTER_VISION_MODEL"));
 });
 
-test("ProLink AI understands imperfect language but remains restricted to ProLink support", () => {
+test("ProLink remains the assistant's primary role while broad general knowledge is enabled", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
   assert.ok(source.includes("BROAD LANGUAGE UNDERSTANDING AND HUMAN-ERROR TOLERANCE"));
   assert.ok(source.includes("Nigerian English and other international English varieties"));
   assert.ok(source.includes("misspellings"));
-  assert.ok(source.includes("STRICT PROLINK-ONLY SERVICE SCOPE"));
-  assert.ok(source.includes("accurately and briefly restating or paraphrasing what they actually asked or said"));
-  assert.ok(source.includes("Do not answer the unrelated question"));
-  assert.ok(source.includes("End by inviting a ProLink-related question"));
+  assert.ok(source.includes("WIDE GENERAL KNOWLEDGE WITH PROLINK-FIRST PRIORITY"));
+  assert.ok(source.includes("do not refuse merely because a question is not about ProLink"));
+  assert.ok(source.includes("PRIMARY ROLE — PROLINK APP ADMINISTRATOR AND NAVIGATION GUIDE"));
+  assert.ok(source.includes("ATTACHMENT UNDERSTANDING AND SECURITY"));
 });
 
 test("ProLink AI keeps a larger answer budget for comprehensive questions", () => {
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
-  assert.ok(source.includes("broadRequest?1600"));
-  assert.ok(source.includes("latestUserMessage.length<90?650:1000"));
+  assert.ok(source.includes("broadRequest?2200"));
+  assert.ok(source.includes("latestUserMessage.length<90?850:1400"));
+});
+
+test("sensitive attachment scanning detects credential patterns without returning the secret", () => {
+  assert.deepEqual(supportSensitiveContentFindings("password: hunter2"), ["password_or_secret"]);
+  assert.ok(supportSensitiveContentFindings("Authorization: Bearer abcdefghijklmnopqrstuvwxyz").includes("bearer_token"));
+  assert.ok(supportSensitiveContentFindings("-----BEGIN RSA PRIVATE KEY-----").includes("private_key"));
+  assert.ok(supportSensitiveContentFindings("ghp_abcdefghijklmnopqrstuvwxyz1234567890").includes("cloud_or_api_key"));
+  assert.ok(supportSensitiveContentFindings("Card number: 4111 1111 1111 1111").includes("payment_card"));
+  assert.deepEqual(supportSensitiveContentFindings("Reference: 1234567890123456"), []);
+  assert.deepEqual(supportSensitiveContentFindings("A normal professional CV with skills and experience."), []);
+});
+
+test("vision analysis safely extracts image description and credential flags", () => {
+  const result = supportParseVisionAnalysis('{"description":"A screenshot of a login page","visible_text":"Email field and Sign in button","sensitive_detected":true,"sensitive_findings":["password"]}');
+  assert.equal(result.description, "A screenshot of a login page");
+  assert.equal(result.visible_text, "Email field and Sign in button");
+  assert.equal(result.sensitive_detected, true);
+  assert.deepEqual(result.sensitive_findings, ["password"]);
+  const unsafe = supportParseVisionAnalysis('{"description":"Screenshot","visible_text":"","sensitive_detected":true,"sensitive_findings":["password=NeverEchoThisSecret123"]}');
+  assert.deepEqual(unsafe.sensitive_findings, []);
+  assert.equal(unsafe.sensitive_detected, true);
+  const categoryOnly = supportParseVisionAnalysis('{"description":"Document image","visible_text":"","sensitive_findings":["api_key"]}');
+  assert.equal(categoryOnly.sensitive_detected, true);
+});
+
+test("attachment pipeline uses Cloudflare AI conversion and blocks sensitive content before storage", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function supportAttachment(request,env)");
+  const end = source.indexOf("async function supportUserAttachment", start);
+  const upload = source.slice(start, end);
+  assert.ok(upload.indexOf("supportVisionAnalysis(env,bytes,file.type)") < upload.indexOf("env.R2.put(key,bytes"));
+  assert.ok(upload.includes("supportConvertWithWorkersAI(env,safe,bytes,file.type)"));
+  assert.ok(source.includes("env.AI.toMarkdown"));
+  assert.ok(upload.includes("if(sensitiveFindings.length)"));
+  assert.ok(upload.includes("I have not stored the attachment"));
+  assert.ok(upload.includes("supportAiReply(env,context,history,analysisPrompt)"));
+});
+
+
+test("unreadable images, PDFs and Office files are blocked before R2 storage", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function supportAttachment(request,env)");
+  const end = source.indexOf("async function supportUserAttachment", start);
+  const upload = source.slice(start, end);
+  assert.ok(upload.includes("!description&&!visibleText"));
+  assert.ok(upload.includes("!extractedText)return blockUnreadable"));
+  assert.ok(upload.includes("blockUnreadable"));
+  assert.ok(upload.indexOf("blockUnreadable") < upload.indexOf("env.R2.put(key,bytes"));
+});
+
+
+test("Cloudflare Markdown conversion results are normalized from binding response shapes", () => {
+  assert.deepEqual(supportMarkdownConversionText([{name:"scan.pdf",format:"markdown",data:"# Extracted PDF text"}]), {text:"# Extracted PDF text",error:"",format:"markdown"});
+  assert.deepEqual(supportMarkdownConversionText({result:[{name:"report.docx",format:"text",data:"Report contents"}]}), {text:"Report contents",error:"",format:"text"});
+  assert.equal(supportMarkdownConversionText([{format:"error",error:"Unsupported file"}]).text, "");
+});
+
+test("Cloudflare Workers AI document conversion is used for PDF, image and Office files", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("env.AI.toMarkdown"));
+  assert.ok(source.includes("conversionOptions:{output:{format:\"markdown\"},pdf:{metadata:false}}"));
+  const start = source.indexOf("async function supportAttachment(request,env)");
+  const end = source.indexOf("async function supportUserAttachment", start);
+  const upload = source.slice(start, end);
+  assert.ok(upload.indexOf("supportConvertWithWorkersAI(env,safe,bytes,file.type)") < upload.indexOf("env.R2.put(key,bytes"));
+});
+
+
+test("OpenRouter PDF parsing is available as a fallback after Cloudflare AI conversion", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function supportConvertWithWorkersAI");
+  const end = source.indexOf("async function supportAttachment", start);
+  const converter = source.slice(start, end);
+  assert.ok(converter.indexOf("env.AI.toMarkdown") < converter.indexOf("env.OPENROUTER_API_KEY"));
+  assert.ok(converter.includes('type:"file"'));
+  assert.ok(converter.includes("file_data:dataUrl"));
+  assert.ok(converter.includes('id:"file-parser"'));
+});
+
+
+test("general knowledge is allowed without overriding ProLink-first support", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("WIDE GENERAL KNOWLEDGE WITH PROLINK-FIRST PRIORITY"));
+  assert.ok(source.includes("Answer safe general-knowledge questions across ordinary subjects directly"));
+  assert.ok(source.includes("PRIMARY ROLE — PROLINK APP ADMINISTRATOR AND NAVIGATION GUIDE"));
+  assert.ok(!source.includes("STRICT PROLINK-ONLY SERVICE SCOPE"));
+  assert.ok(!source.includes("OFF-TOPIC AND NON-BUSINESS QUESTIONS"));
+});
+
+test("attachments are analysed automatically even when the user does not add a question", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("immediately tell them what it contains in a concise, accurate summary"));
+  assert.ok(source.includes("supportAiReply(env,context,history,analysisPrompt)"));
+});
+
+
+test("Cloudflare AI toMarkdown receives the uploaded file as a named Blob", async () => {
+  let captured = null;
+  const env = { AI: { toMarkdown: async (files, options) => {
+    captured = { files, options };
+    return [{ name: files[0].name, format: "markdown", data: "# Extracted contents" }];
+  } } };
+  const result = await supportConvertWithWorkersAI(env, "sample.pdf", new Uint8Array([1, 2, 3]).buffer, "application/pdf");
+  assert.equal(result.text, "# Extracted contents");
+  assert.equal(captured.files[0].name, "sample.pdf");
+  assert.equal(captured.files[0].blob.type, "application/pdf");
+  assert.deepEqual(captured.options.conversionOptions.output, { format: "markdown" });
+  assert.deepEqual(captured.options.conversionOptions.pdf, { metadata: false });
+});
+
+
+test("ProLink uses the stronger multilingual Cloudflare GLM-4.7 Flash model as its primary text brain", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes('const PROLINK_SUPPORT_TEXT_MODEL="@cf/zai-org/glm-4.7-flash"'));
+  assert.ok(source.includes('const PROLINK_SUPPORT_VISION_MODEL="@cf/meta/llama-3.2-11b-vision-instruct"'));
 });
