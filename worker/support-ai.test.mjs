@@ -229,3 +229,15 @@ test("attachment pipeline extracts PDFs and Office documents before storing and 
   assert.ok(upload.includes("I have not stored the attachment"));
   assert.ok(upload.includes("supportAiReply(env,context,history,analysisPrompt)"));
 });
+
+
+test("unreadable images, PDFs and Office files are blocked before R2 storage", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function supportAttachment(request,env)");
+  const end = source.indexOf("async function supportUserAttachment", start);
+  const upload = source.slice(start, end);
+  assert.ok(upload.includes("!description&&!visibleText"));
+  assert.ok(upload.includes('file.type==="application/pdf"&&!extractedText'));
+  assert.ok(upload.includes("blockUnreadable"));
+  assert.ok(upload.indexOf("blockUnreadable") < upload.indexOf("env.R2.put(key,bytes"));
+});
