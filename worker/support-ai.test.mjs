@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportDecodeXml, supportUnreadUserCount } from "./index.js";
+import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportDecodeXml, supportUnreadUserCount } from "./index.js";
 
 test("greeting replies match the user's exact greeting and include their first name", () => {
   assert.equal(supportGreetingReply("Good morning", "Ada"), "Good morning, Ada. How may I help you today?");
@@ -240,4 +240,21 @@ test("unreadable images, PDFs and Office files are blocked before R2 storage", (
   assert.ok(upload.includes('file.type==="application/pdf"&&!extractedText'));
   assert.ok(upload.includes("blockUnreadable"));
   assert.ok(upload.indexOf("blockUnreadable") < upload.indexOf("env.R2.put(key,bytes"));
+});
+
+
+test("Cloudflare Markdown conversion results are normalized from binding response shapes", () => {
+  assert.deepEqual(supportMarkdownConversionText([{name:"scan.pdf",format:"markdown",data:"# Extracted PDF text"}]), {text:"# Extracted PDF text",error:"",format:"markdown"});
+  assert.deepEqual(supportMarkdownConversionText({result:[{name:"report.docx",format:"text",data:"Report contents"}]}), {text:"Report contents",error:"",format:"text"});
+  assert.equal(supportMarkdownConversionText([{format:"error",error:"Unsupported file"}]).text, "");
+});
+
+test("Cloudflare Workers AI document conversion is used before local PDF and Office fallbacks", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("env.AI.toMarkdown"));
+  assert.ok(source.includes("conversionOptions:{output:{format:\"markdown\"},pdf:{metadata:false}}"));
+  const start = source.indexOf("async function supportAttachment(request,env)");
+  const end = source.indexOf("async function supportUserAttachment", start);
+  const upload = source.slice(start, end);
+  assert.ok(upload.indexOf("supportConvertWithWorkersAI(env,safe,bytes,file.type)") < upload.indexOf("supportExtractPdfText(bytes)"));
 });
