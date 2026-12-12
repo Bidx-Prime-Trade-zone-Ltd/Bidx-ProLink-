@@ -300,3 +300,10 @@ test("Cloudflare AI toMarkdown receives the uploaded file as a named Blob", asyn
   assert.deepEqual(captured.options.conversionOptions.output, { format: "markdown" });
   assert.deepEqual(captured.options.conversionOptions.pdf, { metadata: false });
 });
+
+
+test("ProLink uses the stronger multilingual Cloudflare GLM-4.7 Flash model as its primary text brain", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes('const PROLINK_SUPPORT_TEXT_MODEL="@cf/zai-org/glm-4.7-flash"'));
+  assert.ok(source.includes('const PROLINK_SUPPORT_VISION_MODEL="@cf/meta/llama-3.2-11b-vision-instruct"'));
+});
