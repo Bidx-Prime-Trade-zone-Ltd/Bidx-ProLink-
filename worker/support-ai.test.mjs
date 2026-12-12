@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportUnreadUserCount } from "./index.js";
+import { supportGreetingReply, supportGreetingPrefix, supportMessageIntent, supportAttachmentCorrectionReply, supportAttachmentCategory, supportAccountLookupChoice, supportAiExtractText, supportSensitiveContentFindings, supportParseVisionAnalysis, supportMarkdownConversionText, supportConvertWithWorkersAI, supportUnreadUserCount } from "./index.js";
 
 test("greeting replies match the user's exact greeting and include their first name", () => {
   assert.equal(supportGreetingReply("Good morning", "Ada"), "Good morning, Ada. How may I help you today?");
@@ -284,4 +284,19 @@ test("attachments are analysed automatically even when the user does not add a q
   const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
   assert.ok(source.includes("immediately tell them what it contains in a concise, accurate summary"));
   assert.ok(source.includes("supportAiReply(env,context,history,analysisPrompt)"));
+});
+
+
+test("Cloudflare AI toMarkdown receives the uploaded file as a named Blob", async () => {
+  let captured = null;
+  const env = { AI: { toMarkdown: async (files, options) => {
+    captured = { files, options };
+    return [{ name: files[0].name, format: "markdown", data: "# Extracted contents" }];
+  } } };
+  const result = await supportConvertWithWorkersAI(env, "sample.pdf", new Uint8Array([1, 2, 3]).buffer, "application/pdf");
+  assert.equal(result.text, "# Extracted contents");
+  assert.equal(captured.files[0].name, "sample.pdf");
+  assert.equal(captured.files[0].blob.type, "application/pdf");
+  assert.deepEqual(captured.options.conversionOptions.output, { format: "markdown" });
+  assert.deepEqual(captured.options.conversionOptions.pdf, { metadata: false });
 });
