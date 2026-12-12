@@ -266,3 +266,19 @@ test("OpenRouter PDF parsing is available as a fallback after Cloudflare AI conv
   assert.ok(converter.includes("file_data:dataUrl"));
   assert.ok(converter.includes('id:"file-parser"'));
 });
+
+
+test("general knowledge is allowed without overriding ProLink-first support", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("WIDE GENERAL KNOWLEDGE WITH PROLINK-FIRST PRIORITY"));
+  assert.ok(source.includes("Answer safe general-knowledge questions across ordinary subjects directly"));
+  assert.ok(source.includes("PRIMARY ROLE — PROLINK APP ADMINISTRATOR AND NAVIGATION GUIDE"));
+  assert.ok(!source.includes("STRICT PROLINK-ONLY SERVICE SCOPE"));
+  assert.ok(!source.includes("OFF-TOPIC AND NON-BUSINESS QUESTIONS"));
+});
+
+test("attachments are analysed automatically even when the user does not add a question", () => {
+  const source = readFileSync(new URL("./index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("immediately tell them what it contains in a concise, accurate summary"));
+  assert.ok(source.includes("supportAiReply(env,context,history,analysisPrompt)"));
+});
